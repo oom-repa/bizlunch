@@ -7,7 +7,7 @@ import { requireAdmin, requireProfile } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isParticipant } from "@/lib/queries";
-import { isPast, mergeTags, statusAfterApprove } from "@/lib/rules";
+import { canSetStatus, isPast, mergeTags, statusAfterApprove } from "@/lib/rules";
 import { lunchParticipants, lunchRequests, lunches, postReviews, profiles, reports } from "@/lib/schema";
 
 // Všechny zápisy. Oprávnění („RLS“ ze zadání) se kontrolují tady na serveru.
@@ -101,6 +101,8 @@ export async function decideRequest(requestId: string, approve: boolean) {
 
 export async function setLunchStatus(lunchId: string, status: "done" | "cancelled") {
   const me = await requireProfile();
+  const [lunch] = await db().select().from(lunches).where(and(eq(lunches.id, lunchId), eq(lunches.hostId, me.userId)));
+  if (!lunch || !canSetStatus(lunch, status)) throw new Error("Tuhle změnu stavu obědu teď udělat nejde.");
   await db()
     .update(lunches)
     .set({ status })

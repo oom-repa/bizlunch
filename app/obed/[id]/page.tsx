@@ -5,7 +5,7 @@ import { statusText } from "@/components/lunch-card";
 import { NoSelling, SalesLabel } from "@/components/no-selling";
 import { requireProfile } from "@/lib/access";
 import { lunchDetail } from "@/lib/queries";
-import { formatDate, formatTime, isPast, lunchKind, todayPrague } from "@/lib/rules";
+import { canSetStatus, formatDate, formatTime, isPast, lunchKind } from "@/lib/rules";
 
 export default async function LunchPage({ params }: { params: Promise<{ id: string }> }) {
   const me = await requireProfile();
@@ -147,12 +147,12 @@ export default async function LunchPage({ params }: { params: Promise<{ id: stri
       )}
 
       <div className="flex flex-wrap gap-2">
-        {isHost && !past && lunch.date <= todayPrague() && (
+        {isHost && canSetStatus(lunch, "done") && (
           <form action={setLunchStatus.bind(null, lunch.id, "done")}>
             <button className="btn">Oběd proběhl</button>
           </form>
         )}
-        {isHost && !past && lunch.status !== "cancelled" && (
+        {isHost && canSetStatus(lunch, "cancelled") && (
           <form action={setLunchStatus.bind(null, lunch.id, "cancelled")}>
             <button className="btn">Zrušit oběd</button>
           </form>

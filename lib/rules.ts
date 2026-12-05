@@ -86,6 +86,15 @@ export function isPast(lunch: { status: string; date: string }, today = todayPra
   return lunch.status === "done" || (lunch.status !== "cancelled" && lunch.date < today);
 }
 
+/**
+ * Platné změny stavu hostitelem: jen otevřený/plný oběd. „Proběhl“ nejdřív v den obědu,
+ * „zrušit“ jen oběd, který ještě neproběhl (dnes nebo později).
+ */
+export function canSetStatus(lunch: { status: string; date: string }, to: "done" | "cancelled", today = todayPrague()) {
+  if (lunch.status !== "open" && lunch.status !== "full") return false;
+  return to === "done" ? lunch.date <= today : lunch.date >= today;
+}
+
 export function formatDate(date: string) {
   return new Date(`${date}T12:00:00`).toLocaleDateString("cs-CZ", { weekday: "long", day: "numeric", month: "numeric" });
 }

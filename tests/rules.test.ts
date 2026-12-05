@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fillRate, isPast, isShadowbanned, mergeTags, statusAfterApprove, todayPrague } from "../lib/rules.ts";
+import { canSetStatus, fillRate, isPast, isShadowbanned, mergeTags, statusAfterApprove, todayPrague } from "../lib/rules.ts";
 
 test("oběd 3+3: po schválení dvou lidí je stále otevřený, šestým se naplní", () => {
   assert.equal(statusAfterApprove(6, 3), "open");
@@ -28,4 +28,14 @@ test("proběhlý oběd", () => {
   assert.equal(isPast({ status: "cancelled", date: "2026-01-01" }, "2026-01-02"), false);
   assert.equal(isPast({ status: "done", date: "2026-01-05" }, "2026-01-02"), true);
   assert.match(todayPrague(), /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test("hostitel: budoucí oběd nejde označit za proběhlý, ukončený oběd už stav nemění", () => {
+  const today = "2026-12-05";
+  assert.equal(canSetStatus({ status: "open", date: "2026-12-06" }, "done", today), false);
+  assert.equal(canSetStatus({ status: "full", date: "2026-12-05" }, "done", today), true);
+  assert.equal(canSetStatus({ status: "open", date: "2026-12-06" }, "cancelled", today), true);
+  assert.equal(canSetStatus({ status: "open", date: "2026-12-01" }, "cancelled", today), false);
+  assert.equal(canSetStatus({ status: "cancelled", date: "2026-12-01" }, "done", today), false);
+  assert.equal(canSetStatus({ status: "done", date: "2026-12-06" }, "cancelled", today), false);
 });
