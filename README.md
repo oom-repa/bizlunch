@@ -21,7 +21,7 @@ Business lunch networking (MVP): vypíšu, kdy a kde jdu na oběd, ostatní se p
 - `migrations/NNN_*.sql` + `scripts/migrate.mjs` – migrace (na Vercelu při produkčním buildu); `seed.sql` – fiktivní data (10 profilů, 6 vypsaných obědů, 1 proběhlý s hodnocením)
 - Hostitel je od vypsání účastníkem a počítá se do kapacity. Naplněný oběd má stav `full` a z feedu zmizí.
 
-Vyzkoušení: na přihlašovací stránce jméno `demo` a heslo `demo` – server je přeloží na demo účet `demo@bizlunch-demo.cz` s fiktivními daty (`lib/demo-account.ts`), jeho heslo je v env `DEMO_PASSWORD`.
+Vyzkoušení: na přihlašovací stránce jméno `demo` a heslo `demo` – server je přeloží na demo účet `demo@bizlunch-demo.cz` s fiktivními daty (`lib/demo-account.ts`), jeho heslo je v env `DEMO_PASSWORD`. Kdo ještě nemá profil nebo žádný oběd, dostane po přihlášení ukázkový profil, vlastní vypsaný oběd s účastnicí a žádostí a jednu svou žádost (`lib/demo-data.ts`).
 
 ## Spuštění
 

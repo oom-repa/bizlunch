@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { ensureDemoData } from "@/lib/demo-data";
 import { profiles } from "@/lib/schema";
 
 export async function getProfile(userId: string) {
@@ -9,10 +10,11 @@ export async function getProfile(userId: string) {
   return profile ?? null;
 }
 
-/** Přihlášený uživatel a jeho profil (profil může chybět – dokončení registrace). */
+/** Přihlášený uživatel a jeho profil. */
 export async function currentAccount() {
   const user = await currentUser();
   if (!user) return null;
+  await ensureDemoData(user); // novému uživateli ukázkový profil a oběd (lib/demo-data.ts)
   return { user, profile: await getProfile(user.id) };
 }
 
