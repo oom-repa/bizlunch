@@ -1,8 +1,53 @@
 # Pracovní oběd (bizlunch)
 
-Business lunch networking (MVP): vypíšu, kdy a kde jdu na oběd, ostatní se přidají (hostitel schvaluje), po schválení všichni vidí kontakty a místo. 1:1 i skupinově (např. 3+3). Anti-sales mechaniky: pravidlo „Oběd je na seznámení, ne na prodej“, hodnocení po obědě s flagem „snažil se mi něco prodat“ (2 flagy = štítek a shadowban z feedu), nahlášení profilu/obědu, admin. Zadání: https://trello.com/c/4X97GRch
+Business lunch networking (MVP): vypíšu, kdy a kde jdu na oběd, ostatní se přidají (hostitel schvaluje), po schválení všichni vidí kontakty a místo. 1:1 i skupinově (např. 3+3). Anti-sales mechaniky: pravidlo „Oběd je na seznámení, ne na prodej“, hodnocení po obědě s flagem „snažil se mi něco prodat“ (2 flagy = štítek a shadowban z feedu), nahlášení profilu/obědu, admin.
 
 **Stack:** Next.js 16 (App Router) + TypeScript + Tailwind (mobile-first, PWA manifest), Neon Postgres + Drizzle (jen query builder), Neon Auth (Managed Better Auth, e-mail + heslo). Hosting Vercel (`fra1`), `Dockerfile` jako záložní cesta.
+
+## Kontext
+
+Co appka řeší a proč. Tahle sekce je zadání pro vývojáře a coding agenty; zbytek README popisuje, co je hotové a jak to spustit.
+
+### Problém
+Lidé chodí na oběd pořád se stejnými kolegy. Občas by rádi poznali někoho nového kvůli obchodu, inspiraci nebo kontaktům. Na oběd jdou tak jako tak.
+
+### Pro koho
+Manažeři, podnikatelé a profesionálové ve stejném městě.
+
+### Co má appka dělat
+- Profil: jméno, role, firma, obor, krátce o mně, témata, kde obědvám. Při registraci povinný souhlas s pravidlem „Oběd je na seznámení, ne na prodej“.
+- Vypsání oběda je jádro: datum, čas, čtvrť, volitelně restaurace, kapacita (dva lidé nebo skupina, třeba tři a tři ze dvou firem), záměr, poznámka.
+- Přehled nadcházejících obědů s filtry město, čtvrť, datum, obor, téma. Zájemce pošle krátkou zprávu, hostitel schválí nebo odmítne. Plný oběd z přehledu zmizí.
+- Kontakty a místo se účastníkům ukážou až po schválení.
+- Moje obědy: nadcházející a historie.
+- Ochrana proti prodejcům je povinná součást: po obědě hodnocení palcem a zaškrtnutí „snažil se mi něco prodat“; po dvou nahlášeních štítek na profilu a vyřazení z přehledu; tlačítko Nahlásit u profilu i oběda; pravidlo viditelné u každého oběda.
+- Správce: nahlášení, zablokování a odblokování, základní čísla (vypsané, uskutečněné, naplněnost).
+
+### Co záměrně není v rozsahu
+- Platby, rezervace restaurací, automatické párování (stačí přehled a filtry), chat, kalendáře, oznámení a e-maily, firemní účty.
+
+### Hotovo, když
+1. Vypíšu oběd tři a tři na čtvrtek, dva lidé se přidají, schválím je a všichni vidíme kontakty.
+2. Přehled jde filtrovat podle čtvrti a oboru; plný oběd zmizí.
+3. Po obědě ohodnotím účastníky; profil se dvěma nahlášeními prodeje vypadne z přehledu.
+4. Správce vidí nahlášení a čísla.
+
+### Kde je potenciál a co má prototyp ověřit
+- Otevřená appka pro každého je slabá: chybí hustota lidí ve stejném místě a čase, hodnota náhodného obchodního oběda je loterie a nejzajímavější lidé na náhodné obědy nechodí. Podobné pokusy ve světě skončily; přežila jen služba, která slibuje společnost, ne byznys.
+- Jediný životaschopný tvar podle analýz: kurátorovaný klub. Pravidelné obědy šesti až osmi vybraných lidí, ručně skládané, s placeným členstvím. Lidé platí za strukturovaný systém, ne za oběd s cizím člověkem.
+- Praktické využití: tematické obědy v jednom oboru jako zdroj kontaktů a obchodní kanál.
+- Ověřit: vznikají obědy, na které lidé přijdou a chtěli by jít znovu? Zaplatili by členství?
+
+### Rizika a hranice
+- Zneužití prodejci je přesně to, co podobné sítě zabíjí.
+- Bez stovek aktivních lidí v jednom městě je každé spárování špatné.
+- Výdělek z předplatného nebo reklamy je minimální; klubová podoba je provoz závislý na lidech.
+
+### Zásady pro prototyp
+- Řeší se hlavní průchod, ne okrajové stavy. Appka má vypadat jako hotový produkt, uvnitř zůstat jednoduchá.
+- Nemusí být v produkční kvalitě, ale musí jít snadno hlásit a rychle opravovat chyby.
+- Rozhoduje, jestli prototyp ukáže podnikatelský potenciál nápadu.
+- Repo je veřejné: žádná tajemství, v seedu jen vymyšlená data.
 
 ## Stránky
 
