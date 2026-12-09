@@ -68,6 +68,14 @@ Manažeři, podnikatelé a profesionálové ve stejném městě.
 
 Vyzkoušení: na přihlašovací stránce jméno `demo` a heslo `demo` – server je přeloží na demo účet `demo@bizlunch-demo.cz` s fiktivními daty (`lib/demo-account.ts`), jeho heslo je v env `DEMO_PASSWORD`. Kdo ještě nemá profil nebo žádný oběd, dostane po přihlášení ukázkový profil, vlastní vypsaný oběd s účastnicí a žádostí a jednu svou žádost (`lib/demo-data.ts`).
 
+## Zpětná vazba
+
+- Tlačítko „💬 Zpětná vazba“ vpravo dole na každé stránce, i bez přihlášení (`components/feedback-widget.tsx`): typ Chyba / Nápad / Dojem, text s diktováním (Web Speech API, kde ho prohlížeč má) a nepovinné „Kdo jste“. Samo se přiloží: adresa stránky, verze (commit z `VERCEL_GIT_COMMIT_SHA`), přihlášený účet a role, prohlížeč, velikost okna a poslední chyba z konzole. Obsah, který uživatel do appky vložil, ne.
+- Po proběhlém obědě se účastníka zeptáme „Šli byste znovu?“ a „Zaplatili byste za takové obědy členství? Kolik?“ (`components/lunch-survey.tsx`, tabulka `lunch_feedback`). Nejvýš jednou za návštěvu, jde zavřít.
+- Prázdný přehled se ptá „Kdy a kde byste chtěli jít?“ a ukládá poptávku (`lunch_demands`).
+- `?od=jmeno` v odkazu se uloží do cookie a přidá se ke všemu, co ten člověk pošle.
+- Vše jde do tabulky `feedback` a zároveň (pokud je nastaven `FEEDBACK_GITHUB_TOKEN`) jako issue do soukromého repa `FEEDBACK_GITHUB_REPO` (výchozí `oom-repa/zpetna-vazba`) se štítkem `bizlunch`. Token má jen právo zakládat issues v tom repu a nikdy nejde do prohlížeče. Přehled odpovědí, poptávek a zpětné vazby je v `/admin`.
+
 ## Spuštění
 
 ```bash
