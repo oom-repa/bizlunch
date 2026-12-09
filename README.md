@@ -70,7 +70,7 @@ Vyzkoušení: na přihlašovací stránce tlačítka „Vyzkoušet jako …“ n
 - `demo` / `demo` → člen `demo@bizlunch-demo.cz`
 - `demo-admin` / `demo` → provozovatel `demo-admin@bizlunch-demo.cz` (po přihlášení rovnou `/admin`: nahlášení, blokování, čísla)
 
-Kdo ještě nemá profil nebo žádný oběd, dostane po přihlášení ukázkový profil, vlastní vypsaný oběd s účastnicí a žádostí a jednu svou žádost (`lib/demo-data.ts`). Demo účty navíc proběhlý oběd k ohodnocení; demo provozovatel má automaticky `is_admin`. Demo účty nejde zablokovat. Demo účty se zakládají registrací s e-mailem výše a heslem z `DEMO_PASSWORD` (registrace je pro ně povolená vždy).
+Kdo ještě nemá profil nebo žádný oběd, dostane po přihlášení ukázkový profil, vlastní vypsaný oběd s účastnicí a žádostí a jednu svou žádost (`lib/demo-data.ts`). Demo účty navíc proběhlý oběd k ohodnocení; demo provozovatel má automaticky `is_admin`. Demo účty nejde zablokovat. Demo provozovatel je veřejný, proto smí blokovat a vyřizovat nahlášení jen u ukázkových dat (profily `seed-…` ze seedu a demo účty); skutečné účty a jejich data jen čte (kontrola v `app/actions.ts`). Demo účty se zakládají registrací s e-mailem výše a heslem z `DEMO_PASSWORD` (registrace je pro ně povolená vždy).
 
 ## Spuštění
 

@@ -42,3 +42,16 @@ export function resolveDemoLogin(email: string, password: string, demoPassword: 
   }
   return { email, password };
 }
+
+/** Fiktivní profil ze seed.sql (nemá přihlášení). */
+export function isSeedUserId(userId: string | null | undefined) {
+  return !!userId && userId.startsWith("seed-");
+}
+
+/**
+ * Smí demo provozovatel (veřejný účet) moderovat cíl? Jen fiktivní data: profil ze seedu nebo demo účet.
+ * Skutečné účty a jejich data jen čte. `targetUserId` null = nahlášení bez profilu (rozhoduje hostitel obědu).
+ */
+export function demoAdminMayModerate(targetUserId: string | null | undefined, targetIsDemo: boolean) {
+  return targetIsDemo || isSeedUserId(targetUserId);
+}
