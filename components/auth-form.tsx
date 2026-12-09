@@ -38,7 +38,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
     <form onSubmit={submit} className="mx-auto mt-16 flex max-w-sm flex-col gap-3 px-4">
       <h1 className="text-2xl font-bold">{mode === "sign-up" ? "Registrace" : "Přihlášení"}</h1>
       {mode === "sign-up" && <input name="name" placeholder="Jméno" required className="input" />}
-      {/* Při přihlášení type="text", aby prošlo i jméno „demo“ (na demo účet ho přeloží server). */}
+      {/* Při přihlášení type="text", aby prošlo i jméno „demo1“ (na demo účet ho přeloží server). */}
       <input
         name="email"
         type={mode === "sign-up" ? "email" : "text"}
@@ -71,6 +71,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       {mode === "sign-in" && (
         <div className="mt-4 flex flex-col gap-2 border-t border-slate-200 pt-4">
           <p className="text-sm font-semibold">Vyzkoušet bez registrace</p>
+          <p className="text-xs text-slate-500">Jméno podle role, heslo pro všechny: {DEMO_PASSWORD_INPUT}</p>
           {DEMO_ACCOUNTS.map((account) => (
             <button
               key={account.login}
@@ -81,7 +82,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
             >
               Vyzkoušet jako {account.label}
               <span className="block text-xs font-normal text-slate-500">
-                {account.login} / {DEMO_PASSWORD_INPUT} – {account.description}
+                {account.login} – {account.label} ({account.description})
               </span>
             </button>
           ))}

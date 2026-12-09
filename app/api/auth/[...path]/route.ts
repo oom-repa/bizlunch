@@ -1,6 +1,7 @@
 import { isEmailAllowed } from "@/lib/allowed-emails";
 import { auth } from "@/lib/auth";
 import { resolveDemoLogin } from "@/lib/demo-account";
+import { ensureDemoAccountOnLogin } from "@/lib/demo-auth";
 
 type Context = { params: Promise<{ path: string[] }> };
 
@@ -17,11 +18,13 @@ export async function POST(request: Request, context: Context) {
       return Response.json({ message: "Registrace je jen pro pozvané" }, { status: 403 });
     }
   }
-  // Přihlášení „demo“ / „demo“ a „demo-admin“ / „demo“ přeložíme na demo účty; heslo je jen v env DEMO_PASSWORD.
+  // Přihlášení „demo1“ / „demo“, „demo2“ / „demo“ (alias „demo“ = provozovatel) přeložíme na demo účty;
+  // heslo je jen v env DEMO_PASSWORD. Chybějící účet se před přihlášením založí (lib/demo-auth.ts).
   if (path.join("/").endsWith("sign-in/email")) {
     const body = await request.clone().json().catch(() => ({}));
-    const login = resolveDemoLogin(String(body.email ?? ""), String(body.password ?? ""), process.env.DEMO_PASSWORD);
-    if (login.email !== body.email) {
+    const { account, ...login } = resolveDemoLogin(String(body.email ?? ""), String(body.password ?? ""), process.env.DEMO_PASSWORD);
+    if (account) {
+      await ensureDemoAccountOnLogin(account, login.password).catch((error) => console.error("demo účet:", error));
       const headers = new Headers(request.headers);
       headers.delete("content-length");
       const demoRequest = new Request(request.url, { method: "POST", headers, body: JSON.stringify({ ...body, ...login }) });
