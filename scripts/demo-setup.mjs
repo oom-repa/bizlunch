@@ -1,6 +1,6 @@
 // Ukázková data a demo účty při buildu (po migracích), bez ručního kroku. Idempotentní.
 // 1) seed.sql – fiktivní profily a obědy (ON CONFLICT DO NOTHING)
-// 2) demo účty demo1, demo2 (lib/demo-account.ts) přímo v neon_auth s heslem z DEMO_PASSWORD + profil s rolí
+// 2) demo účty clen.petr, provozovatel (lib/demo-account.ts) přímo v neon_auth s heslem z DEMO_PASSWORD + profil s rolí
 // Na Vercelu jen při produkčním buildu (jako migrace). Chyba build nezastaví: pojistkou je založení při přihlášení.
 import { readFile } from "node:fs/promises";
 import pg from "pg";

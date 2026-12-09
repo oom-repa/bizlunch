@@ -66,20 +66,20 @@ Manažeři, podnikatelé a profesionálové ve stejném městě.
 - `migrations/NNN_*.sql` + `scripts/migrate.mjs` – migrace (na Vercelu při produkčním buildu); `seed.sql` – fiktivní data, nahrávaná automaticky při buildu (10 profilů, 6 vypsaných obědů, 1 proběhlý s hodnocením)
 - Hostitel je od vypsání účastníkem a počítá se do kapacity. Naplněný oběd má stav `full` a z feedu zmizí.
 
-Vyzkoušení: na přihlašovací stránce tlačítka „Vyzkoušet jako …“ nebo ručně jméno a heslo. Každá role má vlastní demo účet (`lib/demo-account.ts`), heslo je pro všechny `demo`:
+Vyzkoušení: na přihlašovací stránce tlačítka „Vyzkoušet jako …“ nebo ručně jméno a heslo. Každá role má jeden personalizovaný demo účet (`lib/demo-account.ts`, jméno = role + křestní jméno), heslo je pro všechny `demo`:
 
-| Jméno | Heslo | Role |
-| --- | --- | --- |
-| `demo1` | `demo` | člen (profil, vypsaný a proběhlý oběd, žádosti) |
-| `demo2` | `demo` | provozovatel (po přihlášení rovnou `/admin`: nahlášení, blokování, čísla) |
+| Jméno | Heslo | V appce | Role |
+| --- | --- | --- | --- |
+| `clen.petr` | `demo` | Petr Zkušební, konzultant | člen (profil, vypsaný a proběhlý oběd, žádosti) |
+| `provozovatel` | `demo` | Provozovatel BizLunch | provozovatel (po přihlášení rovnou `/admin`: nahlášení, blokování, čísla) |
 
-Původní `demo` / `demo` funguje dál jako alias pro provozovatele. Server (`app/api/auth/[...path]`) jméno přeloží na skrytý technický e-mail demo účtu (`…@bizlunch-demo.cz`) a skutečné heslo z env `DEMO_PASSWORD`; uživatel e-mail nevidí ani nezadává.
+Původní `demo` / `demo` funguje dál jako skrytý alias provozovatele, dřívější `demo1` (člen) a `demo2` (provozovatel) také; na stránce nejsou. Server (`app/api/auth/[...path]`) jméno přeloží na skrytý technický e-mail demo účtu (`<jméno>@bizlunch-demo.cz`) a skutečné heslo z env `DEMO_PASSWORD`; uživatel e-mail nevidí ani nezadává.
 
 Demo účty vznikají samy, bez registrace a ručního seedu (`lib/demo-auth-store.ts`):
 - **Při buildu** (`npm run vercel-build` → `scripts/demo-setup.mjs`, po migracích, jen produkční build): nahraje `seed.sql` (idempotentně) a demo účty zapíše přímo do schématu `neon_auth` téže databáze – uživatel v `neon_auth."user"` s ověřeným e-mailem, heslo v `neon_auth.account` (`providerId = 'credential'`) jako hash ve formátu Better Auth (scrypt, `sůl:klíč` v hex) – plus profil s rolí (provozovatel `is_admin`). Přímý zápis nepotřebuje Origin z trusted domains ani běžící appku a neprochází veřejnou registrací. Opakovaný běh nic nezdvojí; změněné `DEMO_PASSWORD` hash přepíše.
 - **Pojistka při přihlášení**: chybí-li účet (nebo nesedí heslo), `app/api/auth` ho před přihlášením demo účtu založí stejnou funkcí.
 
-Role demo účtů jsou v kódu, ne v env. Kdo ještě nemá žádný oběd, dostane po přihlášení vlastní vypsaný oběd s účastnicí a žádostí a jednu svou žádost (`lib/demo-data.ts`), demo účty navíc proběhlý oběd k ohodnocení. Demo účty nejde zablokovat. Demo provozovatel je veřejný, proto smí blokovat a vyřizovat nahlášení jen u ukázkových dat (profily `seed-…` ze seedu a demo účty); ostatní jen čte (kontrola v `app/actions.ts`). E-maily demo účtů veřejnou registrací neprojdou.
+Role, jména a profily demo účtů jsou v kódu, ne v env. Dřívější demo účty (`demo@…`, `demo-admin@…`) v databázi zůstávají a dál se počítají jako demo účty; nové se založí při buildu nebo při prvním přihlášení. Kdo ještě nemá žádný oběd, dostane po přihlášení vlastní vypsaný oběd s účastnicí a žádostí a jednu svou žádost (`lib/demo-data.ts`), demo účty navíc proběhlý oběd k ohodnocení. Demo účty nejde zablokovat. Demo provozovatel je veřejný, proto smí blokovat a vyřizovat nahlášení jen u ukázkových dat (profily `seed-…` ze seedu a demo účty); ostatní jen čte (kontrola v `app/actions.ts`). E-maily demo účtů veřejnou registrací neprojdou.
 
 ## Spuštění
 

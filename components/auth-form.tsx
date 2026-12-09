@@ -38,7 +38,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
     <form onSubmit={submit} className="mx-auto mt-16 flex max-w-sm flex-col gap-3 px-4">
       <h1 className="text-2xl font-bold">{mode === "sign-up" ? "Registrace" : "Přihlášení"}</h1>
       {mode === "sign-up" && <input name="name" placeholder="Jméno" required className="input" />}
-      {/* Při přihlášení type="text", aby prošlo i jméno „demo1“ (na demo účet ho přeloží server). */}
+      {/* Při přihlášení type="text", aby prošlo i jméno „clen.petr“ (na demo účet ho přeloží server). */}
       <input
         name="email"
         type={mode === "sign-up" ? "email" : "text"}
@@ -80,10 +80,8 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
               onClick={() => send(account.login, DEMO_PASSWORD_INPUT, "", account.role === "admin" ? "/admin" : "/")}
               className="btn text-left"
             >
-              Vyzkoušet jako {account.label}
-              <span className="block text-xs font-normal text-slate-500">
-                {account.login} – {account.label} ({account.description})
-              </span>
+              Vyzkoušet jako {account.label} – {account.login}
+              <span className="block text-xs font-normal text-slate-500">{account.description}</span>
             </button>
           ))}
         </div>

@@ -74,3 +74,22 @@ test("chyba vrátí transakci zpět", async () => {
   await assert.rejects(ensureDemoAccount(client, DEMO_ACCOUNTS[0], "x-heslo-123"), /neon_auth/);
   assert.equal(log.at(-1), "ROLLBACK");
 });
+
+test("personalizovaný účet dostane jméno a profil podle přihlašovacího jména", async () => {
+  const member = DEMO_ACCOUNTS.find((a) => a.login === "clen.petr")!;
+  const calls: { text: string; values: unknown[] }[] = [];
+  const client: DbConnection = {
+    async query(text, values = []) {
+      calls.push({ text, values });
+      if (text.includes("information_schema.columns")) return { rows: [] };
+      if (text.includes('INSERT INTO neon_auth."user"')) return { rows: [{ id: "u-2" }] };
+      return { rows: [] };
+    },
+  };
+  await ensureDemoAccount(client, member, "demo-heslo-123");
+  const user = calls.find((c) => c.text.includes('INSERT INTO neon_auth."user"'))!;
+  assert.deepEqual(user.values, [member.name, member.email]);
+  const profile = calls.find((c) => c.text.includes("INSERT INTO profiles"))!;
+  assert.deepEqual(profile.values.slice(0, 5), ["u-2", "Petr Zkušební", member.profile.position, member.profile.company, member.profile.bio]);
+  assert.equal(profile.values.at(-1), false);
+});

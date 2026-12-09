@@ -96,14 +96,13 @@ export async function ensureDemoAccount(client: DbConnection, account: DemoAccou
       ]);
     }
 
-    // Profil s rolí; zbytek ukázkových dat (obědy, žádosti) doplní lib/demo-data.ts při přihlášení.
+    // Profil s rolí a jménem účtu (lib/demo-account.ts); zbytek ukázkových dat (obědy, žádosti) doplní lib/demo-data.ts při přihlášení.
     const admin = account.role === "admin";
     await client.query(
       `INSERT INTO profiles (user_id, name, position, company, industry, bio, interests, city, districts, email, is_admin)
-       VALUES ($1, $2, $3, 'Ukázková firma s.r.o.', 'IT a software', 'Ukázkový profil – uprav si ho v Profilu.',
-         '{AI,Startupy}', 'Praha', '{Anděl,Karlín}', $4, $5)
+       VALUES ($1, $2, $3, $4, 'IT a software', $5, '{AI,Startupy}', 'Praha', '{Anděl,Karlín}', $6, $7)
        ON CONFLICT (user_id) DO NOTHING`,
-      [userId, account.name, admin ? "Provozovatel" : "Konzultant", account.email, admin],
+      [userId, account.name, account.profile.position, account.profile.company, account.profile.bio, account.email, admin],
     );
     // Role se nastavuje v kódu: provozovatel je vždy správce, ostatní demo účty nikdy, a nejsou zablokované.
     await client.query(`UPDATE profiles SET is_admin = $2, banned = false WHERE user_id = $1 AND (is_admin <> $2 OR banned)`, [

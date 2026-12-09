@@ -16,12 +16,18 @@ export async function ensureDemoData(user: User) {
   await db().transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${"demo:" + user.id}))`);
 
-    const name = user.name || user.email.split("@")[0];
+    // Demo účet má profil podle lib/demo-account.ts (jméno odpovídá přihlašovacímu jménu), ostatní obecný.
+    const name = demo?.name ?? (user.name || user.email.split("@")[0]);
     const admin = demo?.role === "admin";
+    const profile = demo?.profile ?? {
+      position: "Konzultant",
+      company: "Ukázková firma s.r.o.",
+      bio: "Ukázkový profil – uprav si ho v Profilu.",
+    };
     await tx.execute(sql`
       INSERT INTO profiles (user_id, name, position, company, industry, bio, interests, city, districts, email, is_admin)
-      VALUES (${user.id}, ${name}, ${admin ? "Provozovatel" : "Konzultant"}, 'Ukázková firma s.r.o.', 'IT a software',
-        'Ukázkový profil – uprav si ho v Profilu.', '{AI,Startupy}', 'Praha', '{Anděl,Karlín}', ${user.email}, ${admin})
+      VALUES (${user.id}, ${name}, ${profile.position}, ${profile.company}, 'IT a software',
+        ${profile.bio}, '{AI,Startupy}', 'Praha', '{Anděl,Karlín}', ${user.email}, ${admin})
       ON CONFLICT (user_id) DO NOTHING`);
     // Demo provozovatel je vždy správce (i když profil už existoval).
     if (admin) await tx.execute(sql`UPDATE profiles SET is_admin = true WHERE user_id = ${user.id} AND NOT is_admin`);
