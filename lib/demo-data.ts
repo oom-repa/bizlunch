@@ -1,29 +1,53 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { demoAccountByEmail } from "@/lib/demo-account";
 
 // Ukázková data pro každého uživatele: obědy ostatních jsou sdílené ze seed.sql. Kdo ještě nemá profil,
 // dostane po přihlášení vyplněný ukázkový profil (ať nekončí na dokončení registrace); kdo se ještě neúčastní
 // žádného obědu ani o žádný nežádal, dostane vlastní vypsaný oběd se schváleným účastníkem a čekající žádostí
-// a svou čekající žádost o cizí oběd. Idempotentní: zámek na uživatele + kontrola dat.
+// a svou čekající žádost o cizí oběd. Demo účty (lib/demo-account.ts) navíc proběhlý oběd k ohodnocení
+// a demo provozovatel příznak správce. Idempotentní: zámek na uživatele + kontrola dat.
 
 type User = { id: string; name: string; email: string };
 
 export async function ensureDemoData(user: User) {
-  if (await hasData(user.id)) return;
+  const demo = demoAccountByEmail(user.email);
+  if (await hasData(user.id, !!demo)) return;
   await db().transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${"demo:" + user.id}))`);
 
     const name = user.name || user.email.split("@")[0];
+    const admin = demo?.role === "admin";
     await tx.execute(sql`
-      INSERT INTO profiles (user_id, name, position, company, industry, bio, interests, city, districts, email)
-      VALUES (${user.id}, ${name}, 'Konzultant', 'Ukázková firma s.r.o.', 'IT a software',
-        'Ukázkový profil – uprav si ho v Profilu.', '{AI,Startupy}', 'Praha', '{Anděl,Karlín}', ${user.email})
+      INSERT INTO profiles (user_id, name, position, company, industry, bio, interests, city, districts, email, is_admin)
+      VALUES (${user.id}, ${name}, ${admin ? "Provozovatel" : "Konzultant"}, 'Ukázková firma s.r.o.', 'IT a software',
+        'Ukázkový profil – uprav si ho v Profilu.', '{AI,Startupy}', 'Praha', '{Anděl,Karlín}', ${user.email}, ${admin})
       ON CONFLICT (user_id) DO NOTHING`);
+    // Demo provozovatel je vždy správce (i když profil už existoval).
+    if (admin) await tx.execute(sql`UPDATE profiles SET is_admin = true WHERE user_id = ${user.id} AND NOT is_admin`);
 
     const busy = await tx.execute(sql`
       SELECT 1 FROM lunch_participants WHERE user_id = ${user.id}
       UNION ALL SELECT 1 FROM lunch_requests WHERE user_id = ${user.id}
       LIMIT 1`);
+
+    // Demo účet: proběhlý oběd (hostitelka ze seedu), kde je schváleným účastníkem a může ho ohodnotit.
+    if (demo && !(await hasPastLunch(user.id, tx))) {
+      const past = await tx.execute<{ id: string }>(sql`
+        INSERT INTO lunches (host_id, date, time, city, district, place_text, capacity, tags, note, status)
+        SELECT user_id, current_date - 2, '12:00', 'Praha', 'Anděl', 'Bistro U Zahrádky', 3,
+          '{"Inspirace z jiného oboru"}', 'Proběhlý ukázkový oběd: datové týmy a AI v praxi.', 'done'
+        FROM profiles WHERE user_id = 'seed-01'
+        RETURNING id`);
+      const pastId = past.rows[0]?.id;
+      if (pastId) {
+        await tx.execute(sql`
+          INSERT INTO lunch_requests (lunch_id, user_id, message, status)
+          VALUES (${pastId}::uuid, ${user.id}, 'Rád se přidám, AI v praxi mě zajímá.', 'approved')`);
+        await tx.execute(sql`
+          INSERT INTO lunch_participants (lunch_id, user_id) VALUES (${pastId}::uuid, 'seed-01'), (${pastId}::uuid, ${user.id})`);
+      }
+    }
     if (busy.rows.length > 0) return;
 
     const lunch = await tx.execute<{ id: string }>(sql`
@@ -53,10 +77,24 @@ export async function ensureDemoData(user: User) {
 
 type Executor = Pick<ReturnType<typeof db>, "execute">;
 
-async function hasData(userId: string, executor: Executor = db()) {
+async function hasData(userId: string, demo: boolean, executor: Executor = db()) {
   const result = await executor.execute(sql`
     SELECT 1 FROM profiles WHERE user_id = ${userId} AND (
       EXISTS (SELECT 1 FROM lunch_participants WHERE user_id = ${userId})
       OR EXISTS (SELECT 1 FROM lunch_requests WHERE user_id = ${userId}))`);
+  if (result.rows.length === 0) return false;
+  return !demo || (await hasPastLunch(userId, executor));
+}
+
+async function hasPastLunch(userId: string, executor: Executor) {
+  const result = await executor.execute(sql`
+    SELECT 1 FROM lunch_participants p JOIN lunches l ON l.id = p.lunch_id
+    WHERE p.user_id = ${userId} AND l.date < current_date AND l.status <> 'cancelled' LIMIT 1`);
   return result.rows.length > 0;
+}
+
+/** Je uživatel demo účet? Podle e-mailu v Neon Auth (e-mail v profilu si uživatel může přepsat). */
+export async function isDemoUser(userId: string) {
+  const result = await db().execute<{ email: string }>(sql`SELECT email FROM neon_auth."user" WHERE id::text = ${userId}`);
+  return !!demoAccountByEmail(result.rows[0]?.email);
 }

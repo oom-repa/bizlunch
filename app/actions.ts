@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { requireAdmin, requireProfile } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { isDemoUser } from "@/lib/demo-data";
 import { isParticipant } from "@/lib/queries";
 import { canSetStatus, isPast, mergeTags, statusAfterApprove } from "@/lib/rules";
 import { lunchParticipants, lunchRequests, lunches, postReviews, profiles, reports } from "@/lib/schema";
@@ -154,6 +155,8 @@ export async function report(form: FormData) {
 
 export async function setBanned(userId: string, banned: boolean) {
   await requireAdmin();
+  // Demo účtům roli (zablokování) měnit nejde, ať demo zůstane průchozí pro další zájemce.
+  if (await isDemoUser(userId)) throw new Error("Demo účet nejde zablokovat.");
   // Odblokování zároveň maže štítek prodeje (admin případ vyřešil).
   await db()
     .update(profiles)

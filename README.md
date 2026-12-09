@@ -66,7 +66,11 @@ Manažeři, podnikatelé a profesionálové ve stejném městě.
 - `migrations/NNN_*.sql` + `scripts/migrate.mjs` – migrace (na Vercelu při produkčním buildu); `seed.sql` – fiktivní data (10 profilů, 6 vypsaných obědů, 1 proběhlý s hodnocením)
 - Hostitel je od vypsání účastníkem a počítá se do kapacity. Naplněný oběd má stav `full` a z feedu zmizí.
 
-Vyzkoušení: na přihlašovací stránce jméno `demo` a heslo `demo` – server je přeloží na demo účet `demo@bizlunch-demo.cz` s fiktivními daty (`lib/demo-account.ts`), jeho heslo je v env `DEMO_PASSWORD`. Kdo ještě nemá profil nebo žádný oběd, dostane po přihlášení ukázkový profil, vlastní vypsaný oběd s účastnicí a žádostí a jednu svou žádost (`lib/demo-data.ts`).
+Vyzkoušení: na přihlašovací stránce tlačítka „Vyzkoušet jako …“ nebo ručně jméno a heslo – každá role má vlastní demo účet (`lib/demo-account.ts`), server přihlášení přeloží na skutečný účet s fiktivními daty, heslo obou je v env `DEMO_PASSWORD`:
+- `demo` / `demo` → člen `demo@bizlunch-demo.cz`
+- `demo-admin` / `demo` → provozovatel `demo-admin@bizlunch-demo.cz` (po přihlášení rovnou `/admin`: nahlášení, blokování, čísla)
+
+Kdo ještě nemá profil nebo žádný oběd, dostane po přihlášení ukázkový profil, vlastní vypsaný oběd s účastnicí a žádostí a jednu svou žádost (`lib/demo-data.ts`). Demo účty navíc proběhlý oběd k ohodnocení; demo provozovatel má automaticky `is_admin`. Demo účty nejde zablokovat. Demo účty se zakládají registrací s e-mailem výše a heslem z `DEMO_PASSWORD` (registrace je pro ně povolená vždy).
 
 ## Spuštění
 

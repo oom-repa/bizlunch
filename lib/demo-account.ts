@@ -1,16 +1,44 @@
 /**
- * Sdílený přihlašovací údaj pro zájemce: jméno „demo“, heslo „demo“.
+ * Demo přihlášení pro každou roli: jméno („demo“, „demo-admin“) a heslo „demo“.
  * Neon Auth chce e-mail a heslo aspoň 8 znaků, proto server (app/api/auth/[...path]/route.ts)
- * tuto dvojici přeloží na skutečný demo účet s fiktivními daty. Heslo demo účtu
+ * dvojici přeloží na skutečný demo účet s fiktivními daty. Heslo demo účtů (pro oba stejné)
  * je jen v env `DEMO_PASSWORD`, v kódu není.
  */
-export const DEMO_LOGIN = "demo";
-export const DEMO_EMAIL = "demo@bizlunch-demo.cz";
+export const DEMO_PASSWORD_INPUT = "demo";
 
-/** `demo` / `demo` → e-mail demo účtu a `demoPassword`; bez `demoPassword` nebo jinak beze změny. */
+export type DemoRole = "member" | "admin";
+
+export const DEMO_ACCOUNTS = [
+  {
+    login: "demo",
+    email: "demo@bizlunch-demo.cz",
+    role: "member" as DemoRole,
+    label: "člen",
+    description: "profil, vypsaný a proběhlý oběd, žádosti",
+  },
+  {
+    login: "demo-admin",
+    email: "demo-admin@bizlunch-demo.cz",
+    role: "admin" as DemoRole,
+    label: "provozovatel",
+    description: "nahlášení, blokování, statistiky",
+  },
+];
+
+export const DEMO_LOGIN = DEMO_ACCOUNTS[0].login;
+export const DEMO_EMAIL = DEMO_ACCOUNTS[0].email;
+
+/** Demo účet podle e-mailu (case-insensitive), jinak undefined. */
+export function demoAccountByEmail(email: string | null | undefined) {
+  const normalized = (email ?? "").trim().toLowerCase();
+  return DEMO_ACCOUNTS.find((a) => a.email === normalized);
+}
+
+/** `demo` / `demo`, `demo-admin` / `demo` → e-mail demo účtu a `demoPassword`; bez `demoPassword` nebo jinak beze změny. */
 export function resolveDemoLogin(email: string, password: string, demoPassword: string | undefined) {
-  if (demoPassword && email.trim().toLowerCase() === DEMO_LOGIN && password === DEMO_LOGIN) {
-    return { email: DEMO_EMAIL, password: demoPassword };
+  const account = DEMO_ACCOUNTS.find((a) => a.login === email.trim().toLowerCase());
+  if (demoPassword && account && password === DEMO_PASSWORD_INPUT) {
+    return { email: account.email, password: demoPassword };
   }
   return { email, password };
 }
