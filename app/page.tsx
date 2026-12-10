@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { saveDemand } from "@/app/feedback-actions";
 import { LunchCard } from "@/components/lunch-card";
 import { currentAccount } from "@/lib/access";
 import { feed, type FeedFilters } from "@/lib/queries";
 import { CITIES, INDUSTRIES, LUNCH_TAGS } from "@/lib/rules";
 
-export default async function Home({ searchParams }: { searchParams: Promise<FeedFilters> }) {
+export default async function Home({ searchParams }: { searchParams: Promise<FeedFilters & { poptavka?: string }> }) {
   const account = await currentAccount();
   if (!account) return <Landing />;
   if (!account.profile) redirect("/profil");
 
-  const filters = await searchParams;
+  const { poptavka, ...filters } = await searchParams;
   const rows = await feed(filters);
 
   return (
@@ -61,7 +62,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<Fee
       </form>
 
       {rows.length === 0 ? (
-        <p className="text-slate-500">Nic nevyhovuje. Zkus jiný filtr – nebo oběd vypiš sám.</p>
+        <>
+          <p className="text-slate-500">Nic nevyhovuje. Zkus jiný filtr – nebo oběd vypiš sám.</p>
+          {poptavka ? (
+            <p className="card mt-4 text-emerald-800">Díky! Poptávku jsme uložili.</p>
+          ) : (
+            <DemandForm city={filters.city || account.profile.city} />
+          )}
+        </>
       ) : (
         <div className="flex flex-col gap-3">
           {rows.map((r) => (
@@ -70,6 +78,43 @@ export default async function Home({ searchParams }: { searchParams: Promise<Fee
         </div>
       )}
     </div>
+  );
+}
+
+/** Prázdný feed: zeptáme se, kdy a kde by člověk chtěl jít – ukládá se jako poptávka. */
+function DemandForm({ city }: { city: string }) {
+  return (
+    <form action={saveDemand} className="card mt-4 flex flex-col gap-3">
+      <h2 className="text-lg font-semibold">Kdy a kde byste chtěli jít?</h2>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="label">
+          Kdy
+          <input name="when" required maxLength={200} placeholder="např. čtvrtky kolem poledne" className="input" />
+        </label>
+        <label className="label">
+          Kde
+          <select name="place" defaultValue={CITIES[city] ? `${city}|` : ""} className="input">
+            <option value="">Kdekoli</option>
+            {Object.entries(CITIES).map(([c, districts]) => (
+              <optgroup key={c} label={c}>
+                <option value={`${c}|`}>{c} – kdekoli</option>
+                {districts.map((d) => (
+                  <option key={d} value={`${c}|${d}`}>
+                    {d}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className="label">
+        S kým nebo na jaké téma (nepovinné)
+        <input name="note" maxLength={1000} className="input" />
+      </label>
+      <p className="text-xs text-slate-500">Podle poptávek budeme skládat další obědy.</p>
+      <button className="btn-primary self-start">Uložit poptávku</button>
+    </form>
   );
 }
 

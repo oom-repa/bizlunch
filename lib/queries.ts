@@ -1,6 +1,17 @@
 import { and, arrayContains, asc, desc, eq, gte, inArray, lt, ne, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { lunchParticipants, lunchRequests, lunches, postReviews, profiles, reports, type Profile } from "@/lib/schema";
+import {
+  feedback,
+  lunchDemands,
+  lunchFeedback,
+  lunchParticipants,
+  lunchRequests,
+  lunches,
+  postReviews,
+  profiles,
+  reports,
+  type Profile,
+} from "@/lib/schema";
 import { SALES_FLAG_LIMIT, todayPrague } from "@/lib/rules";
 
 // „RLS“ ze zadání: kontakty a místo obědu vrací jen tyto funkce a jen schváleným účastníkům téhož obědu.
@@ -99,8 +110,16 @@ export async function lunchDetail(lunchId: string, viewerId: string) {
         .where(and(eq(postReviews.lunchId, lunchId), eq(postReviews.fromUser, viewerId)))
     : [];
 
+  const [survey] = people
+    ? await db()
+        .select()
+        .from(lunchFeedback)
+        .where(and(eq(lunchFeedback.lunchId, lunchId), eq(lunchFeedback.userId, viewerId)))
+    : [];
+
   return {
     lunch: people ? row.lunch : { ...row.lunch, placeText: "" },
+    surveyAnswered: Boolean(survey),
     host: publicProfile(row.host),
     participantCount: row.participants,
     people,
@@ -175,7 +194,33 @@ export async function adminOverview() {
     .from(lunches);
   const [{ users }] = await db().select({ users: sql<number>`count(*)::int` }).from(profiles);
 
+  const [survey] = await db()
+    .select({
+      answers: sql<number>`count(*)::int`,
+      again: sql<number>`count(*) FILTER (WHERE ${lunchFeedback.wouldGoAgain})::int`,
+      pay: sql<number>`count(*) FILTER (WHERE ${lunchFeedback.wouldPay})::int`,
+    })
+    .from(lunchFeedback);
+  const payAnswers = await db()
+    .select({ amount: lunchFeedback.payAmount, note: lunchFeedback.note, name: profiles.name })
+    .from(lunchFeedback)
+    .leftJoin(profiles, eq(profiles.userId, lunchFeedback.userId))
+    .where(or(ne(lunchFeedback.payAmount, ""), ne(lunchFeedback.note, "")))
+    .orderBy(desc(lunchFeedback.createdAt))
+    .limit(20);
+  const demands = await db()
+    .select({ demand: lunchDemands, name: profiles.name })
+    .from(lunchDemands)
+    .leftJoin(profiles, eq(profiles.userId, lunchDemands.userId))
+    .orderBy(desc(lunchDemands.createdAt))
+    .limit(30);
+  const recentFeedback = await db().select().from(feedback).orderBy(desc(feedback.createdAt)).limit(20);
+
   return {
+    survey,
+    payAnswers,
+    demands,
+    recentFeedback,
     reports: openReports.map((r) => ({
       ...r,
       reporter: reporters.find((p) => p.userId === r.report.reporterId)?.name ?? "?",

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { resolveReport, setBanned } from "@/app/actions";
 import { SalesLabel } from "@/components/no-selling";
 import { requireAdmin } from "@/lib/access";
+import { FEEDBACK_KINDS } from "@/lib/feedback";
 import { adminOverview } from "@/lib/queries";
 import { fillRate, isPast } from "@/lib/rules";
 
@@ -29,6 +30,63 @@ export default async function AdminPage() {
         ))}
       </div>
       <p className="mt-1 text-xs text-slate-500">Fill rate = obsazená místa / nabídnutá místa (bez zrušených obědů).</p>
+
+      <h2 className="h2">Odpovědi po obědě</h2>
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          ["Odpovědí", data.survey.answers],
+          ["Šli by znovu", data.survey.again],
+          ["Zaplatili by členství", data.survey.pay],
+        ].map(([label, value]) => (
+          <div key={label} className="card">
+            <p className="text-sm text-slate-500">{label}</p>
+            <p className="text-2xl font-bold">{value}</p>
+          </div>
+        ))}
+      </div>
+      {data.payAnswers.length > 0 && (
+        <ul className="mt-2 flex flex-col gap-1 text-sm">
+          {data.payAnswers.map((a, i) => (
+            <li key={i}>
+              <strong>{a.name ?? "?"}</strong>
+              {a.amount && <> · kolik: {a.amount}</>}
+              {a.note && <> · „{a.note}“</>}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h2 className="h2">Poptávka z prázdného přehledu ({data.demands.length})</h2>
+      {data.demands.length === 0 && <p className="text-slate-500">Zatím nic.</p>}
+      <ul className="flex flex-col gap-1 text-sm">
+        {data.demands.map(({ demand, name }) => (
+          <li key={demand.id}>
+            <strong>{name ?? "?"}</strong> · {demand.whenText} · {[demand.district, demand.city].filter(Boolean).join(", ") || "kdekoli"}
+            {demand.note && <> · „{demand.note}“</>}
+            <span className="text-slate-500"> · {demand.createdAt.toLocaleDateString("cs-CZ")}</span>
+          </li>
+        ))}
+      </ul>
+
+      <h2 className="h2">Zpětná vazba (posledních 20)</h2>
+      {data.recentFeedback.length === 0 && <p className="text-slate-500">Zatím nic.</p>}
+      <ul className="flex flex-col gap-2">
+        {data.recentFeedback.map((f) => (
+          <li key={f.id} className="card text-sm">
+            <p className="text-slate-500">
+              {FEEDBACK_KINDS[f.kind]} · {f.who || f.userEmail || "anonym"}
+              {f.source && <> · od: {f.source}</>} · {f.createdAt.toLocaleDateString("cs-CZ")}
+              {f.githubIssueUrl && (
+                <>
+                  {" "}
+                  · <a href={f.githubIssueUrl} className="underline">issue</a>
+                </>
+              )}
+            </p>
+            <p className="whitespace-pre-line">{f.message}</p>
+          </li>
+        ))}
+      </ul>
 
       <h2 className="h2">Nahlášení ({data.reports.length})</h2>
       {data.reports.length === 0 && <p className="text-slate-500">Žádná otevřená nahlášení.</p>}

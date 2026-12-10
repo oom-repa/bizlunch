@@ -77,5 +77,51 @@ export const reports = pgTable("reports", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export type FeedbackKind = "bug" | "idea" | "impression" | "answer";
+
+export const feedback = pgTable("feedback", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").$type<FeedbackKind>().notNull(),
+  message: text("message").notNull().default(""),
+  who: text("who").notNull().default(""),
+  source: text("source").notNull().default(""),
+  pageUrl: text("page_url").notNull().default(""),
+  appVersion: text("app_version").notNull().default(""),
+  userId: text("user_id"),
+  userEmail: text("user_email").notNull().default(""),
+  role: text("role").notNull().default(""),
+  userAgent: text("user_agent").notNull().default(""),
+  viewport: text("viewport").notNull().default(""),
+  lastError: text("last_error").notNull().default(""),
+  githubIssueUrl: text("github_issue_url").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const lunchFeedback = pgTable(
+  "lunch_feedback",
+  {
+    lunchId: uuid("lunch_id").notNull(),
+    userId: text("user_id").notNull(),
+    wouldGoAgain: boolean("would_go_again"),
+    wouldPay: boolean("would_pay"),
+    payAmount: text("pay_amount").notNull().default(""),
+    note: text("note").notNull().default(""),
+    source: text("source").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.lunchId, t.userId] })],
+);
+
+export const lunchDemands = pgTable("lunch_demands", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull(),
+  city: text("city").notNull().default(""),
+  district: text("district").notNull().default(""),
+  whenText: text("when_text").notNull().default(""),
+  note: text("note").notNull().default(""),
+  source: text("source").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type Profile = typeof profiles.$inferSelect;
 export type Lunch = typeof lunches.$inferSelect;

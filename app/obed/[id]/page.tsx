@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { decideRequest, requestJoin, setLunchStatus, submitReviews } from "@/app/actions";
 import { statusText } from "@/components/lunch-card";
+import { LunchSurvey } from "@/components/lunch-survey";
 import { NoSelling, SalesLabel } from "@/components/no-selling";
 import { requireProfile } from "@/lib/access";
 import { lunchDetail } from "@/lib/queries";
@@ -145,6 +146,8 @@ export default async function LunchPage({ params }: { params: Promise<{ id: stri
       {people && past && toReview.length === 0 && people.length > 1 && (
         <p className="text-sm text-slate-500">Hodnocení odesláno. Díky!</p>
       )}
+
+      {people && past && people.length > 1 && !d.surveyAnswered && <LunchSurvey lunchId={lunch.id} />}
 
       <div className="flex flex-wrap gap-2">
         {isHost && canSetStatus(lunch, "done") && (
