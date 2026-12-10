@@ -1,16 +1,111 @@
 /**
- * Sdílený přihlašovací údaj pro zájemce: jméno „demo“, heslo „demo“.
+ * Demo přihlášení: personalizované jméno role (`clen.petr`, `provozovatel`) a heslo `demo` pro všechny.
  * Neon Auth chce e-mail a heslo aspoň 8 znaků, proto server (app/api/auth/[...path]/route.ts)
- * tuto dvojici přeloží na skutečný demo účet s fiktivními daty. Heslo demo účtu
- * je jen v env `DEMO_PASSWORD`, v kódu není.
+ * přihlášení přeloží na skrytý technický e-mail demo účtu a skutečné heslo z env `DEMO_PASSWORD`
+ * (v kódu není). Účty zakládá automaticky lib/demo-auth-store.ts (build i první přihlášení).
+ * Skryté aliasy: `demo` (provozovatel), `demo1`, `demo2` (dřívější jména).
  */
-export const DEMO_LOGIN = "demo";
-export const DEMO_EMAIL = "demo@bizlunch-demo.cz";
+export const DEMO_PASSWORD_INPUT = "demo";
 
-/** `demo` / `demo` → e-mail demo účtu a `demoPassword`; bez `demoPassword` nebo jinak beze změny. */
-export function resolveDemoLogin(email: string, password: string, demoPassword: string | undefined) {
-  if (demoPassword && email.trim().toLowerCase() === DEMO_LOGIN && password === DEMO_LOGIN) {
-    return { email: DEMO_EMAIL, password: demoPassword };
+export type DemoRole = "member" | "admin";
+
+/** Profil demo účtu (jméno odpovídá přihlašovacímu jménu). */
+export type DemoProfile = {
+  position: string;
+  company: string;
+  bio: string;
+};
+
+export type DemoAccount = {
+  login: string;
+  email: string;
+  name: string;
+  role: DemoRole;
+  /** Popisek tlačítka „Vyzkoušet jako …“ (role a křestní jméno). */
+  label: string;
+  description: string;
+  profile: DemoProfile;
+};
+
+// Jedna role = jeden účet; přihlašovací jméno = role + křestní jméno (malá písmena bez diakritiky, tečka),
+// provozovatel jen `provozovatel`. E-maily jsou technické (uživatel je nevidí ani nezadává).
+export const DEMO_ACCOUNTS: DemoAccount[] = [
+  {
+    login: "clen.petr",
+    email: "clen.petr@bizlunch-demo.cz",
+    name: "Petr Zkušební",
+    role: "member",
+    label: "člen Petr",
+    description: "profil, vypsaný a proběhlý oběd, žádosti",
+    profile: {
+      position: "Konzultant",
+      company: "Ukázková firma s.r.o.",
+      bio: "Petr, konzultant pro zavádění AI ve firmách. Rád poznám lidi z jiných oborů.",
+    },
+  },
+  {
+    login: "provozovatel",
+    email: "provozovatel@bizlunch-demo.cz",
+    name: "Provozovatel BizLunch",
+    role: "admin",
+    label: "provozovatel",
+    description: "nahlášení, blokování, statistiky",
+    profile: {
+      position: "Provozovatel",
+      company: "BizLunch",
+      bio: "Správce platformy: nahlášení, blokování a statistiky.",
+    },
+  },
+];
+
+/** Skrytá přihlašovací jména kvůli zpětné kompatibilitě (na stránce se neukazují). */
+export const DEMO_LOGIN_ALIASES: Record<string, string> = { demo: "provozovatel", demo1: "clen.petr", demo2: "provozovatel" };
+
+/** Technické e-maily dřívějších demo účtů (zůstávají v DB) → přihlašovací jméno; dál se počítají jako demo účty. */
+export const LEGACY_DEMO_EMAILS: Record<string, string> = {
+  "demo@bizlunch-demo.cz": "clen.petr",
+  "demo-admin@bizlunch-demo.cz": "provozovatel",
+};
+
+/** Demo účet podle přihlašovacího jména (`clen.petr`, `provozovatel`, aliasy `demo`, `demoN`), case-insensitive; jinak undefined. */
+export function demoAccountByLogin(login: string | null | undefined) {
+  const normalized = (login ?? "").trim().toLowerCase();
+  const target = DEMO_LOGIN_ALIASES[normalized] ?? normalized;
+  return DEMO_ACCOUNTS.find((a) => a.login === target);
+}
+
+/** Demo účet podle e-mailu (case-insensitive, i dřívější technické e-maily), jinak undefined. */
+export function demoAccountByEmail(email: string | null | undefined) {
+  const normalized = (email ?? "").trim().toLowerCase();
+  const legacy = LEGACY_DEMO_EMAILS[normalized];
+  return DEMO_ACCOUNTS.find((a) => a.email === normalized || a.login === legacy);
+}
+
+/**
+ * Jméno demo účtu (nebo alias) a heslo `demo` → e-mail demo účtu a `demoPassword`, plus účet (`account`).
+ * Bez `demoPassword`, se špatným heslem nebo pro jiné jméno beze změny (`account` undefined).
+ */
+export function resolveDemoLogin(
+  email: string,
+  password: string,
+  demoPassword: string | undefined,
+): { email: string; password: string; account?: DemoAccount } {
+  const account = demoAccountByLogin(email);
+  if (demoPassword && account && password === DEMO_PASSWORD_INPUT) {
+    return { email: account.email, password: demoPassword, account };
   }
   return { email, password };
+}
+
+/** Fiktivní profil ze seed.sql (nemá přihlášení). */
+export function isSeedUserId(userId: string | null | undefined) {
+  return !!userId && userId.startsWith("seed-");
+}
+
+/**
+ * Smí demo provozovatel (veřejný účet) moderovat cíl? Jen fiktivní data: profil ze seedu nebo demo účet.
+ * Skutečné účty a jejich data jen čte. `targetUserId` null = nahlášení bez profilu (rozhoduje hostitel obědu).
+ */
+export function demoAdminMayModerate(targetUserId: string | null | undefined, targetIsDemo: boolean) {
+  return targetIsDemo || isSeedUserId(targetUserId);
 }

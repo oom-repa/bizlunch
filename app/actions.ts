@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { requireAdmin, requireProfile } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { demoAdminMayModerate } from "@/lib/demo-account";
+import { isDemoUser } from "@/lib/demo-data";
 import { isParticipant } from "@/lib/queries";
 import { canSetStatus, isPast, mergeTags, statusAfterApprove } from "@/lib/rules";
 import { lunchParticipants, lunchRequests, lunches, postReviews, profiles, reports } from "@/lib/schema";
@@ -152,8 +154,20 @@ export async function report(form: FormData) {
 
 // --- Admin ---
 
+/** Demo provozovatel je veřejný: skutečné (nedemo) účty a jejich data smí jen číst, moderovat jen fiktivní. */
+async function assertDemoAdminMay(adminId: string, targetUserId: string | null) {
+  if (!(await isDemoUser(adminId))) return;
+  const targetIsDemo = targetUserId ? await isDemoUser(targetUserId) : false;
+  if (!demoAdminMayModerate(targetUserId, targetIsDemo)) {
+    throw new Error("Demo provozovatel smí upravovat jen ukázková data, skutečné účty jen čte.");
+  }
+}
+
 export async function setBanned(userId: string, banned: boolean) {
-  await requireAdmin();
+  const admin = await requireAdmin();
+  // Demo účtům roli (zablokování) měnit nejde, ať demo zůstane průchozí pro další zájemce.
+  if (await isDemoUser(userId)) throw new Error("Demo účet nejde zablokovat.");
+  await assertDemoAdminMay(admin.userId, userId);
   // Odblokování zároveň maže štítek prodeje (admin případ vyřešil).
   await db()
     .update(profiles)
@@ -163,7 +177,16 @@ export async function setBanned(userId: string, banned: boolean) {
 }
 
 export async function resolveReport(reportId: string) {
-  await requireAdmin();
+  const admin = await requireAdmin();
+  const [row] = await db()
+    .select({ aboutUser: reports.aboutUser, reporterId: reports.reporterId, hostId: lunches.hostId })
+    .from(reports)
+    .leftJoin(lunches, eq(lunches.id, reports.lunchId))
+    .where(eq(reports.id, reportId));
+  if (!row) return;
+  // Nahlášení i jeho autor musí být ukázková data (cíl = profil, jinak hostitel nahlášeného obědu).
+  await assertDemoAdminMay(admin.userId, row.aboutUser ?? row.hostId);
+  await assertDemoAdminMay(admin.userId, row.reporterId);
   await db().update(reports).set({ resolved: true }).where(eq(reports.id, reportId));
   revalidatePath("/admin");
 }
