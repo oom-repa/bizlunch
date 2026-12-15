@@ -21,6 +21,7 @@ export const DEMO_WORKS = [
   "Nahlášení profilu nebo stolu, blokování a odblokování, čísla klubu v administraci.",
   "Stránka Členství s tlačítkem „Mám zájem o členství“ (zájem se ukládá a provozovatel ho vidí).",
   "Tlačítko Zpětná vazba vpravo dole a dvě otázky po proběhlém obědě.",
+  "Tlačítko „Přegenerovat demo data“ (tady dole a v Adminu) vrátí demo do výchozího stavu s daty od dneška.",
 ];
 
 export const DEMO_SIMULATED = [
@@ -37,5 +38,5 @@ export const DEMO_STEPS = [
   "Přihlaste se jako kurátor Marek: přijměte Janinu přihlášku, sestavte stůl na téma IT ve zdravotnictví a pozvěte Janu a Petra.",
   "Přihlaste se jako člen Petr: v Mém klubu potvrďte pozvánku. V detailu stolu se ukáže restaurace a kontakty.",
   "Petr: v Mých obědech otevřete proběhlý stůl a ohodnoťte účastníky. Když u Hynka zaškrtnete „snažil se mi něco prodat“, dostane štítek a kurátor ho už nemůže pozvat.",
-  "Přihlaste se jako provozovatel: v Adminu uvidíte nahlášení, čísla klubu a zájem o členství.",
+  "Přihlaste se jako provozovatel: v Adminu uvidíte nahlášení, čísla klubu a zájem o členství. Na konci klikněte na „Přegenerovat demo data“, ať je demo připravené pro dalšího.",
 ];

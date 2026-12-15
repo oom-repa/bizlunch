@@ -95,16 +95,18 @@ Pracovní oběd je uzavřený klub pracovních obědů. Do klubu se vstupuje př
 
 **Role:** zájemkyně (`zajemce.jana`) vyplní přihlášku · člen (`clen.petr`) potvrzuje pozvánky, vidí kontakty a hodnotí · kurátor (`kurator.marek`) schvaluje přihlášky, skládá stoly a zve · provozovatel (`provozovatel`) nahlášení, blokování, čísla, přegenerování dema. Heslo pro všechny `demo`, na přihlašovací stránce tlačítka „Vyzkoušet jako …“.
 
-**Co opravdu funguje:** přihláška a její schválení; sestavení stolu (téma, termín, místo, 4–8 míst) z přijatých členů a pozvánky v aplikaci; potvrzení / odmítnutí pozvánky, po potvrzení restaurace a kontakty; hodnocení po obědě s „snažil/a se mi něco prodat“ (dvě nahlášení = štítek a nejde pozvat); nahlášení, blokování, čísla klubu; tlačítko „Mám zájem o členství“; zpětná vazba.
+**Co opravdu funguje:** přihláška a její schválení; přegenerování demo dat; sestavení stolu (téma, termín, místo, 4–8 míst) z přijatých členů a pozvánky v aplikaci; potvrzení / odmítnutí pozvánky, po potvrzení restaurace a kontakty; hodnocení po obědě s „snažil/a se mi něco prodat“ (dvě nahlášení = štítek a nejde pozvat); nahlášení, blokování, čísla klubu; tlačítko „Mám zájem o členství“; zpětná vazba.
 
 **Co je simulované nebo chybí:** ukázkoví členové se nepřihlašují (jejich přihlášky, potvrzení a hodnocení jsou předpřipravená, pozvánky jim zůstanou „pozván/a“); žádné e-maily ani SMS, vše jen v aplikaci; členství nejde zaplatit, jen projevit zájem; rezervace restaurace se nedělá; demo kurátor a provozovatel smí měnit jen ukázková data; registrace jen pro pozvané e-maily. Data v demu jsou vymyšlená.
+
+**Přegenerovat demo data:** tlačítko v Adminu a na stránce „O tomto demu“ (pro přihlášené) smaže všechna demo data – ukázkové profily `seed-…`, demo účty a vše, co k nim patří (přihlášky, stoly, pozvánky, hodnocení, nahlášení, zájem o členství) – a nahraje výchozí sadu ze `seed.sql` s daty relativními k dnešku, včetně demo účtů pro všechny role (`lib/demo-reset.ts`). Data skutečných účtů mimo ukázkové stoly a tabulka `feedback` zůstávají. Ručně: `npm run db:reset-demo`. Automatické testy (`npm test`) databázi nepoužívají, takže v datech nic nenechávají.
 
 **Ukázka za pět minut:**
 1. Zájemkyně Jana odešle přihlášku do klubu.
 2. Kurátor Marek ji přijme, sestaví stůl na téma IT ve zdravotnictví a pozve Janu a Petra.
 3. Člen Petr v Mém klubu potvrdí pozvánku; v detailu stolu uvidí restauraci a kontakty.
 4. Petr v Mých obědech ohodnotí proběhlý stůl; „snažil se mi něco prodat“ u Hynka = štítek, kurátor ho už nepozve.
-5. Provozovatel v Adminu uvidí nahlášení, čísla klubu a zájem o členství.
+5. Provozovatel v Adminu uvidí nahlášení, čísla klubu a zájem o členství a na konci klikne na „Přegenerovat demo data“.
 
 ## Zpětná vazba
 
@@ -120,6 +122,7 @@ Pracovní oběd je uzavřený klub pracovních obědů. Do klubu se vstupuje př
 cp .env.example .env.local   # hodnoty z Neon konzole
 npm install
 npm run db:migrate && npm run db:seed   # seed + demo účty (na Vercelu proběhne samo při buildu)
+npm run db:reset-demo                   # vrátí demo data do výchozího stavu (jako tlačítko v appce)
 npm run dev
 npm test && npm run lint && npm run build
 ```

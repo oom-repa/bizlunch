@@ -1,11 +1,15 @@
 import Link from "next/link";
+import { RegenerateDemo } from "@/components/regenerate-demo";
+import { currentUser } from "@/lib/auth";
 import { DEMO_PASSWORD_INPUT } from "@/lib/demo-account";
 import { DEMO_PURPOSE, DEMO_ROLES, DEMO_SIMULATED, DEMO_STEPS, DEMO_WORKS } from "@/lib/demo-guide";
 
 export const metadata = { title: "O tomto demu – Pracovní oběd" };
 
 /** Pro člověka, který demo nestavěl: k čemu appka je, role, co funguje, co je simulované a jak demo předvést. */
-export default function AboutDemoPage() {
+export default async function AboutDemoPage({ searchParams }: { searchParams: Promise<{ demo?: string }> }) {
+  const user = await currentUser();
+  const { demo } = await searchParams;
   return (
     <div className="flex flex-col gap-2">
       <h1 className="h1 mb-0">O tomto demu</h1>
@@ -48,6 +52,15 @@ export default function AboutDemoPage() {
           <li key={s}>{s}</li>
         ))}
       </ol>
+
+      <h2 className="h2">Přegenerovat demo data</h2>
+      {user ? (
+        <RegenerateDemo back="/o-demu" done={demo === "obnoveno"} />
+      ) : (
+        <p className="text-sm text-slate-600">
+          Po přihlášení (kterýmkoli demo účtem) tu jedním tlačítkem vrátíte demo do výchozího stavu, například před další ukázkou.
+        </p>
+      )}
     </div>
   );
 }

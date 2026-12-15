@@ -1,14 +1,17 @@
 "use server";
 
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireAdmin, requireCurator, requireProfile } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { db, pool } from "@/lib/db";
 import { demoAdminMayModerate } from "@/lib/demo-account";
 import { isDemoUser } from "@/lib/demo-data";
+import { resetDemoData } from "@/lib/demo-reset";
 import { SOURCE_COOKIE } from "@/lib/feedback";
 import { isParticipant } from "@/lib/queries";
 import { canCurate, canInvite, canSetStatus, isPast, mergeTags, statusAfterApprove, TABLE_DEFAULT, TABLE_MAX, TABLE_MIN } from "@/lib/rules";
@@ -267,4 +270,24 @@ export async function resolveReport(reportId: string) {
   await assertDemoAdminMay(admin.userId, row.reporterId);
   await db().update(reports).set({ resolved: true }).where(eq(reports.id, reportId));
   revalidatePath("/admin");
+}
+
+// --- Demo ---
+
+/**
+ * „Přegenerovat demo data“: smaže demo data a nahraje výchozí sadu znovu (lib/demo-reset.ts), včetně demo účtů.
+ * Smí kdokoli přihlášený (demo je veřejné); data skutečných účtů mimo ukázkové stoly a zpětná vazba zůstávají.
+ */
+export async function regenerateDemo(form: FormData) {
+  await requireUser();
+  const seedSql = await readFile(join(process.cwd(), "seed.sql"), "utf8");
+  const client = await pool().connect();
+  try {
+    await resetDemoData(client, seedSql, process.env.DEMO_PASSWORD);
+  } finally {
+    client.release();
+  }
+  revalidatePath("/", "layout");
+  const back = str(form, "back");
+  redirect(`${back.startsWith("/") && !back.startsWith("//") ? back.split("?")[0] : "/o-demu"}?demo=obnoveno`);
 }
