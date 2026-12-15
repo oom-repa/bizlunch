@@ -7,13 +7,14 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Pracovní oběd",
-  description: "Business lunch networking – oběd na seznámení, ne na prodej.",
+  description: "Klub pracovních obědů – stoly 6–8 vybraných lidí, oběd na seznámení, ne na prodej.",
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#047857" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const account = await currentAccount();
   const profile = account?.profile;
+  const role = account?.role;
 
   return (
     <html lang="cs">
@@ -23,13 +24,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <Link href="/" className="text-base font-bold text-emerald-700">
               🍽 Pracovní oběd
             </Link>
-            {profile && (
+            {profile && role !== "visitor" && role !== "applicant" && (
               <>
-                <Link href="/obed/novy">Vypsat oběd</Link>
+                <Link href="/">Můj klub</Link>
                 <Link href="/moje">Moje obědy</Link>
-                {profile.isAdmin && <Link href="/admin">Admin</Link>}
               </>
             )}
+            {profile && <Link href="/clenstvi">Členství</Link>}
+            {(role === "curator" || role === "admin") && <Link href="/kurator">Kurátor</Link>}
+            {role === "admin" && <Link href="/admin">Admin</Link>}
             <span className="ml-auto flex gap-3">
               {account ? (
                 <>

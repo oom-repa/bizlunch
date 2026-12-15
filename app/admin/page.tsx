@@ -4,7 +4,7 @@ import { SalesLabel } from "@/components/no-selling";
 import { requireAdmin } from "@/lib/access";
 import { FEEDBACK_KINDS } from "@/lib/feedback";
 import { adminOverview } from "@/lib/queries";
-import { fillRate, isPast } from "@/lib/rules";
+import { acceptanceRate, fillRate, isPast } from "@/lib/rules";
 
 export default async function AdminPage() {
   await requireAdmin();
@@ -13,9 +13,13 @@ export default async function AdminPage() {
   const happened = active.filter((l) => isPast(l) && l.participants >= 2);
   const metrics = [
     ["Uživatelé", data.users],
-    ["Obědy vypsané", active.length],
-    ["Obědy uskutečněné", happened.length],
+    ["Členové klubu", data.club.members],
+    ["Přihlášky ke schválení", data.club.pending],
+    ["Zájem o členství", data.club.interest],
+    ["Stoly a obědy", active.length],
+    ["Uskutečněné", happened.length],
     ["Fill rate", `${fillRate(active)} %`],
+    ["Potvrzené pozvánky", `${acceptanceRate(data.club.invitationStatuses)} %`],
   ];
 
   return (
@@ -29,7 +33,10 @@ export default async function AdminPage() {
           </div>
         ))}
       </div>
-      <p className="mt-1 text-xs text-slate-500">Fill rate = obsazená místa / nabídnutá místa (bez zrušených obědů).</p>
+      <p className="mt-1 text-xs text-slate-500">
+        Fill rate = obsazená místa / nabídnutá místa (bez zrušených). Potvrzené pozvánky = potvrzené / všechny poslané pozvánky.
+        Přihlášky a stoly spravuje <Link href="/kurator" className="underline">kurátor</Link>.
+      </p>
 
       <h2 className="h2">Odpovědi po obědě</h2>
       <div className="grid grid-cols-3 gap-3">

@@ -2,100 +2,75 @@ import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { demoAccountByEmail } from "@/lib/demo-account";
 
-// Ukázková data pro každého uživatele: obědy ostatních jsou sdílené ze seed.sql. Kdo ještě nemá profil,
-// dostane po přihlášení vyplněný ukázkový profil (ať nekončí na dokončení registrace); kdo se ještě neúčastní
-// žádného obědu ani o žádný nežádal, dostane vlastní vypsaný oběd se schváleným účastníkem a čekající žádostí
-// a svou čekající žádost o cizí oběd. Demo účty (lib/demo-account.ts) navíc proběhlý oběd k ohodnocení
-// a demo provozovatel příznak správce. Idempotentní: zámek na uživatele + kontrola dat.
+// Ukázková data pro každého uživatele. Stoly, členové a přihlášky ostatních jsou sdílené ze seed.sql.
+// Kdo ještě nemá profil, dostane po přihlášení vyplněný ukázkový profil (ať nekončí na dokončení registrace);
+// do klubu se ale musí přihlásit přihláškou. Demo člen (lib/demo-account.ts) je navíc schválený člen
+// s potvrzeným nadcházejícím stolem, čekající pozvánkou a proběhlým stolem k ohodnocení. Demo kurátor má příznak
+// kurátora, demo provozovatel správce. Demo zájemkyně přihlášku vyplní sama.
+// Idempotentní: zámek na uživatele + kontrola dat.
 
 type User = { id: string; name: string; email: string };
 
+/** Stoly ze seed.sql, ke kterým se přidá demo člen. */
+const SEED_TABLES = {
+  accepted: "41000000-0000-4000-8000-000000000001",
+  invited: "41000000-0000-4000-8000-000000000002",
+  past: "41000000-0000-4000-8000-000000000007",
+};
+
 export async function ensureDemoData(user: User) {
   const demo = demoAccountByEmail(user.email);
-  if (await hasData(user.id, !!demo)) return;
+  if (await hasData(user.id, demo?.role === "member")) return;
   await db().transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${"demo:" + user.id}))`);
 
     // Demo účet má profil podle lib/demo-account.ts (jméno odpovídá přihlašovacímu jménu), ostatní obecný.
     const name = demo?.name ?? (user.name || user.email.split("@")[0]);
     const admin = demo?.role === "admin";
+    const curator = demo?.role === "curator";
     const profile = demo?.profile ?? {
       position: "Konzultant",
-      company: "Ukázková firma s.r.o.",
-      bio: "Ukázkový profil – uprav si ho v Profilu.",
+      company: "Moje firma s.r.o.",
+      industry: "IT a software",
+      bio: "Doplňte si v Profilu, co děláte a koho byste rádi potkali.",
     };
     await tx.execute(sql`
-      INSERT INTO profiles (user_id, name, position, company, industry, bio, interests, city, districts, email, is_admin)
-      VALUES (${user.id}, ${name}, ${profile.position}, ${profile.company}, 'IT a software',
-        ${profile.bio}, '{AI,Startupy}', 'Praha', '{Anděl,Karlín}', ${user.email}, ${admin})
+      INSERT INTO profiles (user_id, name, position, company, industry, bio, interests, city, districts, email, is_admin, is_curator)
+      VALUES (${user.id}, ${name}, ${profile.position}, ${profile.company}, ${profile.industry ?? "IT a software"},
+        ${profile.bio}, '{"Zdravotnické technologie",AI}', 'Praha', '{Anděl,Karlín}', ${user.email}, ${admin}, ${curator})
       ON CONFLICT (user_id) DO NOTHING`);
-    // Demo provozovatel je vždy správce (i když profil už existoval).
+    // Demo provozovatel je vždy správce a demo kurátor kurátor (i když profil už existoval).
     if (admin) await tx.execute(sql`UPDATE profiles SET is_admin = true WHERE user_id = ${user.id} AND NOT is_admin`);
+    if (curator) await tx.execute(sql`UPDATE profiles SET is_curator = true WHERE user_id = ${user.id} AND NOT is_curator`);
+    if (demo?.role !== "member") return;
 
-    const busy = await tx.execute(sql`
-      SELECT 1 FROM lunch_participants WHERE user_id = ${user.id}
-      UNION ALL SELECT 1 FROM lunch_requests WHERE user_id = ${user.id}
-      LIMIT 1`);
-
-    // Demo účet: proběhlý oběd (hostitelka ze seedu), kde je schváleným účastníkem a může ho ohodnotit.
-    if (demo && !(await hasPastLunch(user.id, tx))) {
-      const past = await tx.execute<{ id: string }>(sql`
-        INSERT INTO lunches (host_id, date, time, city, district, place_text, capacity, tags, note, status)
-        SELECT user_id, current_date - 2, '12:00', 'Praha', 'Anděl', 'Bistro U Zahrádky', 3,
-          '{"Inspirace z jiného oboru"}', 'Proběhlý ukázkový oběd: datové týmy a AI v praxi.', 'done'
-        FROM profiles WHERE user_id = 'seed-01'
-        RETURNING id`);
-      const pastId = past.rows[0]?.id;
-      if (pastId) {
-        await tx.execute(sql`
-          INSERT INTO lunch_requests (lunch_id, user_id, message, status)
-          VALUES (${pastId}::uuid, ${user.id}, 'Rád se přidám, AI v praxi mě zajímá.', 'approved')`);
-        await tx.execute(sql`
-          INSERT INTO lunch_participants (lunch_id, user_id) VALUES (${pastId}::uuid, 'seed-01'), (${pastId}::uuid, ${user.id})`);
-      }
-    }
-    if (busy.rows.length > 0) return;
-
-    const lunch = await tx.execute<{ id: string }>(sql`
-      INSERT INTO lunches (host_id, date, time, city, district, place_text, capacity, tags, note)
-      VALUES (${user.id}, current_date + 4, '12:00', 'Praha', 'Karlín', 'Bistro Na Nábřeží', 3,
-        '{"Sdílení zkušeností","Inspirace z jiného oboru"}', 'Ukázkový oběd: rád proberu AI v praxi a jak ji zavádět ve firmě.')
-      RETURNING id`);
-    const lunchId = lunch.rows[0].id;
-    await tx.execute(sql`INSERT INTO lunch_participants (lunch_id, user_id) VALUES (${lunchId}, ${user.id})`);
-
-    // Ukázková účastnice (schválená) a ukázkový zájemce (čeká na schválení), pokud jsou ukázkové profily v DB.
+    // Demo člen: schválená přihláška…
     await tx.execute(sql`
-      INSERT INTO lunch_requests (lunch_id, user_id, message, status)
-      SELECT ${lunchId}::uuid, user_id, 'Ráda přijdu, AI ve zdravotnictví mě zajímá.', 'approved' FROM profiles WHERE user_id = 'seed-03'
-      UNION ALL
-      SELECT ${lunchId}::uuid, user_id, 'Mohu se přidat? Rád poznám lidi z IT.', 'pending' FROM profiles WHERE user_id = 'seed-02'`);
+      INSERT INTO club_applications (user_id, about, work, want_to_meet, topic, status, decided_by, decided_at)
+      VALUES (${user.id}, 'Konzultant pro AI ve zdravotnictví.', 'Pomáhám nemocnicím zavádět AI a datové nástroje.',
+        'Lidi z nemocnic, laboratoří a pojišťoven.', 'IT ve zdravotnictví', 'approved', 'seed-kurator', now() - interval '14 days')
+      ON CONFLICT (user_id) DO NOTHING`);
+    // …potvrzený nadcházející stůl, čekající pozvánka a proběhlý stůl k ohodnocení (stoly ze seed.sql, pokud jsou v DB).
     await tx.execute(sql`
-      INSERT INTO lunch_participants (lunch_id, user_id) SELECT ${lunchId}::uuid, user_id FROM profiles WHERE user_id = 'seed-03'`);
-
-    // Moje žádost o cizí oběd (mentoring), čeká na hostitele.
+      INSERT INTO lunch_invitations (lunch_id, user_id, status, responded_at)
+      SELECT id, ${user.id}, CASE WHEN id = ${SEED_TABLES.invited}::uuid THEN 'invited' ELSE 'accepted' END,
+        CASE WHEN id = ${SEED_TABLES.invited}::uuid THEN NULL ELSE now() - interval '1 day' END
+      FROM lunches WHERE id IN (${SEED_TABLES.accepted}::uuid, ${SEED_TABLES.invited}::uuid, ${SEED_TABLES.past}::uuid)
+      ON CONFLICT DO NOTHING`);
     await tx.execute(sql`
-      INSERT INTO lunch_requests (lunch_id, user_id, message)
-      SELECT id, ${user.id}, 'Dobrý den, rád bych probral právní stránku zakládání startupu.'
-      FROM lunches WHERE id = '40000000-0000-4000-8000-000000000004' AND status = 'open'`);
+      INSERT INTO lunch_participants (lunch_id, user_id)
+      SELECT lunch_id, user_id FROM lunch_invitations WHERE user_id = ${user.id} AND status = 'accepted'
+      ON CONFLICT DO NOTHING`);
   });
 }
 
 type Executor = Pick<ReturnType<typeof db>, "execute">;
 
-async function hasData(userId: string, demo: boolean, executor: Executor = db()) {
+/** Má uživatel profil (a demo člen navíc přihlášku)? */
+async function hasData(userId: string, member: boolean, executor: Executor = db()) {
   const result = await executor.execute(sql`
-    SELECT 1 FROM profiles WHERE user_id = ${userId} AND (
-      EXISTS (SELECT 1 FROM lunch_participants WHERE user_id = ${userId})
-      OR EXISTS (SELECT 1 FROM lunch_requests WHERE user_id = ${userId}))`);
-  if (result.rows.length === 0) return false;
-  return !demo || (await hasPastLunch(userId, executor));
-}
-
-async function hasPastLunch(userId: string, executor: Executor) {
-  const result = await executor.execute(sql`
-    SELECT 1 FROM lunch_participants p JOIN lunches l ON l.id = p.lunch_id
-    WHERE p.user_id = ${userId} AND l.date < current_date AND l.status <> 'cancelled' LIMIT 1`);
+    SELECT 1 FROM profiles WHERE user_id = ${userId}
+      AND (${!member}::boolean OR EXISTS (SELECT 1 FROM club_applications WHERE user_id = ${userId}))`);
   return result.rows.length > 0;
 }
 

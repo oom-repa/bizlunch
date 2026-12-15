@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canSetStatus, fillRate, isPast, isShadowbanned, mergeTags, statusAfterApprove, todayPrague } from "../lib/rules.ts";
+import {
+  acceptanceRate,
+  canCurate,
+  canInvite,
+  canSetStatus,
+  CLUB_TOPICS,
+  clubRole,
+  fillRate,
+  isPast,
+  isShadowbanned,
+  mergeTags,
+  statusAfterApprove,
+  todayPrague,
+} from "../lib/rules.ts";
 
 test("oběd 3+3: po schválení dvou lidí je stále otevřený, šestým se naplní", () => {
   assert.equal(statusAfterApprove(6, 3), "open");
@@ -38,4 +51,31 @@ test("hostitel: budoucí oběd nejde označit za proběhlý, ukončený oběd u�
   assert.equal(canSetStatus({ status: "open", date: "2026-12-01" }, "cancelled", today), false);
   assert.equal(canSetStatus({ status: "cancelled", date: "2026-12-01" }, "done", today), false);
   assert.equal(canSetStatus({ status: "done", date: "2026-12-06" }, "cancelled", today), false);
+});
+
+test("klub: role podle profilu a přihlášky", () => {
+  const plain = { isAdmin: false, isCurator: false };
+  assert.equal(clubRole(null, null), "visitor");
+  assert.equal(clubRole(plain, null), "visitor");
+  assert.equal(clubRole(plain, "pending"), "applicant");
+  assert.equal(clubRole(plain, "rejected"), "applicant");
+  assert.equal(clubRole(plain, "approved"), "member");
+  assert.equal(clubRole({ isAdmin: false, isCurator: true }, null), "curator");
+  assert.equal(clubRole({ isAdmin: true, isCurator: false }, null), "admin");
+  assert.equal(canCurate(plain), false);
+  assert.equal(canCurate({ isAdmin: false, isCurator: true }), true);
+  assert.equal(CLUB_TOPICS[0], "IT ve zdravotnictví");
+});
+
+test("klub: s nahlášeným prodejem nebo blokací nejde pozvat ke stolu", () => {
+  assert.equal(canInvite({ salesFlags: 1, banned: false }), true);
+  assert.equal(canInvite({ salesFlags: 2, banned: false }), false);
+  assert.equal(canInvite({ salesFlags: 0, banned: true }), false);
+});
+
+test("klub: stůl pro 6 se pátým potvrzením nenaplní, šestým ano; míra potvrzení", () => {
+  assert.equal(statusAfterApprove(6, 5), "open");
+  assert.equal(statusAfterApprove(6, 6), "full");
+  assert.equal(acceptanceRate(["accepted", "invited", "declined", "accepted"]), 50);
+  assert.equal(acceptanceRate([]), 0);
 });

@@ -8,16 +8,24 @@ const admin = DEMO_ACCOUNTS.find((a) => a.role === "admin")!;
 test("personalizovaná jména: role + křestní jméno, jedna role = jeden účet", () => {
   assert.deepEqual(
     DEMO_ACCOUNTS.map((a) => a.login),
-    ["clen.petr", "provozovatel"],
+    ["zajemce.jana", "clen.petr", "kurator.marek", "provozovatel"],
   );
   for (const a of DEMO_ACCOUNTS) assert.match(a.login, /^[a-z]+(\.[a-z]+)?$/);
   assert.equal(new Set(DEMO_ACCOUNTS.map((a) => a.role)).size, DEMO_ACCOUNTS.length);
   assert.equal(new Set(DEMO_ACCOUNTS.map((a) => a.email)).size, DEMO_ACCOUNTS.length);
-  assert.equal(DEMO_ACCOUNTS[0], member);
+  assert.equal(DEMO_ACCOUNTS[1], member);
   assert.equal(DEMO_ACCOUNTS.at(-1), admin);
+  assert.deepEqual(
+    DEMO_ACCOUNTS.map((a) => a.role),
+    ["applicant", "member", "curator", "admin"],
+  );
 });
 
 test("zobrazované jméno odpovídá přihlašovacímu", () => {
+  for (const a of DEMO_ACCOUNTS.filter((x) => x.login.includes("."))) {
+    const first = a.login.split(".")[1];
+    assert.ok(a.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").startsWith(first), a.login);
+  }
   assert.match(member.name, /^Petr /);
   assert.match(member.label, /Petr/);
   assert.match(admin.name, /^Provozovatel/);

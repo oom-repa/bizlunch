@@ -1,16 +1,27 @@
 "use server";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { requireAdmin, requireProfile } from "@/lib/access";
+import { requireAdmin, requireCurator, requireProfile } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { demoAdminMayModerate } from "@/lib/demo-account";
 import { isDemoUser } from "@/lib/demo-data";
+import { SOURCE_COOKIE } from "@/lib/feedback";
 import { isParticipant } from "@/lib/queries";
-import { canSetStatus, isPast, mergeTags, statusAfterApprove } from "@/lib/rules";
-import { lunchParticipants, lunchRequests, lunches, postReviews, profiles, reports } from "@/lib/schema";
+import { canCurate, canInvite, canSetStatus, isPast, mergeTags, statusAfterApprove, TABLE_DEFAULT, TABLE_MAX, TABLE_MIN } from "@/lib/rules";
+import {
+  clubApplications,
+  lunchInvitations,
+  lunchParticipants,
+  lunches,
+  membershipInterest,
+  postReviews,
+  profiles,
+  reports,
+} from "@/lib/schema";
 
 // Všechny zápisy. Oprávnění („RLS“ ze zadání) se kontrolují tady na serveru.
 
@@ -38,78 +49,141 @@ export async function saveProfile(form: FormData) {
   redirect("/");
 }
 
-export async function createLunch(form: FormData) {
+// --- Klub ---
+
+/** Přihláška do klubu: kdo jsem, co dělám, koho chci potkat, téma. Odmítnutou lze podat znovu. */
+export async function submitApplication(form: FormData) {
   const me = await requireProfile();
+  const values = {
+    about: str(form, "about").slice(0, 500),
+    work: str(form, "work").slice(0, 500),
+    wantToMeet: str(form, "wantToMeet").slice(0, 500),
+    topic: str(form, "topic"),
+    status: "pending" as const,
+    decidedBy: null,
+    decidedAt: null,
+    createdAt: new Date(),
+  };
+  if (!values.about || !values.work || !values.wantToMeet) throw new Error("Vyplňte prosím všechna pole přihlášky.");
+  const [existing] = await db().select().from(clubApplications).where(eq(clubApplications.userId, me.userId));
+  if (existing?.status === "approved") redirect("/");
+  await db()
+    .insert(clubApplications)
+    .values({ userId: me.userId, ...values })
+    .onConflictDoUpdate({ target: clubApplications.userId, set: values });
+  revalidatePath("/");
+  redirect("/");
+}
+
+/** Kurátor přihlášku přijme (z uchazeče je člen) nebo odmítne. */
+export async function decideApplication(userId: string, approve: boolean) {
+  const curator = await requireCurator();
+  await assertDemoAdminMay(curator.userId, userId);
+  await db()
+    .update(clubApplications)
+    .set({ status: approve ? "approved" : "rejected", decidedBy: curator.userId, decidedAt: new Date() })
+    .where(eq(clubApplications.userId, userId));
+  revalidatePath("/kurator");
+}
+
+/** Kurátor sestaví stůl (termín, místo, téma, 4–8 míst) a pošle pozvánky vybraným členům. */
+export async function createTable(form: FormData) {
+  const curator = await requireCurator();
+  const capacity = Math.min(TABLE_MAX, Math.max(TABLE_MIN, Number(form.get("capacity")) || TABLE_DEFAULT));
+  const picked = [...new Set(form.getAll("invite").map(String))];
+  if (picked.length === 0) throw new Error("Vyberte aspoň jednoho člena, kterého pozvat.");
+  if (picked.length > capacity) throw new Error(`Ke stolu pro ${capacity} lidí můžete pozvat nejvýš ${capacity} členů.`);
+
+  // Pozvat jde jen schválené členy bez štítku prodeje a blokace; demo kurátor jen ukázkové členy.
+  const candidates = await db()
+    .select({ userId: profiles.userId, salesFlags: profiles.salesFlags, banned: profiles.banned })
+    .from(clubApplications)
+    .innerJoin(profiles, eq(profiles.userId, clubApplications.userId))
+    .where(and(eq(clubApplications.status, "approved"), inArray(clubApplications.userId, picked)));
+  const invitees: string[] = [];
+  for (const c of candidates.filter(canInvite)) {
+    if (await mayTouch(curator.userId, c.userId)) invitees.push(c.userId);
+  }
+  if (invitees.length === 0) throw new Error("Nikoho z vybraných nejde pozvat.");
+
   const id = await db().transaction(async (tx) => {
     const [lunch] = await tx
       .insert(lunches)
       .values({
-        hostId: me.userId,
+        hostId: curator.userId,
+        kind: "club",
+        topic: str(form, "topic"),
         date: str(form, "date"),
         time: str(form, "time"),
         city: str(form, "city"),
         district: str(form, "district"),
         placeText: str(form, "placeText"),
-        capacity: Number(form.get("capacity")),
-        tags: mergeTags(form.getAll("tags").map(String), str(form, "customTags")),
+        capacity,
         note: str(form, "note"),
       })
       .returning({ id: lunches.id });
-    await tx.insert(lunchParticipants).values({ lunchId: lunch.id, userId: me.userId });
+    await tx.insert(lunchInvitations).values(invitees.map((userId) => ({ lunchId: lunch.id, userId })));
     return lunch.id;
   });
+  revalidatePath("/kurator");
   redirect(`/obed/${id}`);
 }
 
-export async function requestJoin(lunchId: string, form: FormData) {
+/** Člen pozvánku potvrdí (stane se účastníkem stolu) nebo odmítne. */
+export async function respondInvitation(lunchId: string, accept: boolean) {
   const me = await requireProfile();
-  const [lunch] = await db().select().from(lunches).where(eq(lunches.id, lunchId));
-  if (!lunch || lunch.status !== "open" || lunch.hostId === me.userId) throw new Error("K tomuto obědu se přidat nejde.");
-  await db()
-    .insert(lunchRequests)
-    .values({ lunchId, userId: me.userId, message: str(form, "message") })
-    .onConflictDoNothing();
-  revalidatePath(`/obed/${lunchId}`);
-}
-
-/** Hostitel schválí / odmítne žádost; schválením se z žadatele stane účastník. */
-export async function decideRequest(requestId: string, approve: boolean) {
-  const me = await requireProfile();
-  const lunchId = await db().transaction(async (tx) => {
+  await db().transaction(async (tx) => {
     const [row] = await tx
-      .select({ request: lunchRequests, lunch: lunches })
-      .from(lunchRequests)
-      .innerJoin(lunches, eq(lunches.id, lunchRequests.lunchId))
-      .where(eq(lunchRequests.id, requestId))
+      .select({ invitation: lunchInvitations, lunch: lunches })
+      .from(lunchInvitations)
+      .innerJoin(lunches, eq(lunches.id, lunchInvitations.lunchId))
+      .where(and(eq(lunchInvitations.lunchId, lunchId), eq(lunchInvitations.userId, me.userId)))
       .for("update");
-    if (!row || row.lunch.hostId !== me.userId || row.request.status !== "pending") throw new Error("Žádost nelze vyřídit.");
-
-    if (!approve) {
-      await tx.update(lunchRequests).set({ status: "rejected" }).where(eq(lunchRequests.id, requestId));
-      return row.lunch.id;
+    if (!row || row.invitation.status !== "invited") throw new Error("Pozvánka už není platná.");
+    if (!accept) {
+      await tx
+        .update(lunchInvitations)
+        .set({ status: "declined", respondedAt: new Date() })
+        .where(and(eq(lunchInvitations.lunchId, lunchId), eq(lunchInvitations.userId, me.userId)));
+      return;
     }
-    if (row.lunch.status !== "open") throw new Error("Oběd je už plný.");
-    await tx.update(lunchRequests).set({ status: "approved" }).where(eq(lunchRequests.id, requestId));
-    await tx.insert(lunchParticipants).values({ lunchId: row.lunch.id, userId: row.request.userId });
+    if (row.lunch.status !== "open") throw new Error("Stůl je už plný nebo uzavřený.");
+    await tx
+      .update(lunchInvitations)
+      .set({ status: "accepted", respondedAt: new Date() })
+      .where(and(eq(lunchInvitations.lunchId, lunchId), eq(lunchInvitations.userId, me.userId)));
+    await tx.insert(lunchParticipants).values({ lunchId, userId: me.userId }).onConflictDoNothing();
     const [{ count }] = await tx
       .select({ count: sql<number>`count(*)::int` })
       .from(lunchParticipants)
-      .where(eq(lunchParticipants.lunchId, row.lunch.id));
-    await tx.update(lunches).set({ status: statusAfterApprove(row.lunch.capacity, count) }).where(eq(lunches.id, row.lunch.id));
-    return row.lunch.id;
+      .where(eq(lunchParticipants.lunchId, lunchId));
+    await tx.update(lunches).set({ status: statusAfterApprove(row.lunch.capacity, count) }).where(eq(lunches.id, lunchId));
   });
+  revalidatePath("/");
   revalidatePath(`/obed/${lunchId}`);
 }
 
+/** Tlačítko „Mám zájem o členství“. */
+export async function registerInterest(form: FormData) {
+  const me = await requireProfile();
+  const source = String((await cookies()).get(SOURCE_COOKIE)?.value ?? "").slice(0, 60);
+  const values = { note: str(form, "note").slice(0, 1000), source };
+  await db()
+    .insert(membershipInterest)
+    .values({ userId: me.userId, ...values })
+    .onConflictDoUpdate({ target: membershipInterest.userId, set: values });
+  revalidatePath("/clenstvi");
+}
+
+/** Stav stolu (proběhl / zrušen) mění kurátor; u dřívějších volně vypsaných obědů hostitel. */
 export async function setLunchStatus(lunchId: string, status: "done" | "cancelled") {
   const me = await requireProfile();
-  const [lunch] = await db().select().from(lunches).where(and(eq(lunches.id, lunchId), eq(lunches.hostId, me.userId)));
-  if (!lunch || !canSetStatus(lunch, status)) throw new Error("Tuhle změnu stavu obědu teď udělat nejde.");
-  await db()
-    .update(lunches)
-    .set({ status })
-    .where(and(eq(lunches.id, lunchId), eq(lunches.hostId, me.userId)));
+  const [lunch] = await db().select().from(lunches).where(eq(lunches.id, lunchId));
+  const allowed = lunch && (lunch.kind === "club" ? canCurate(me) : lunch.hostId === me.userId);
+  if (!lunch || !allowed || !canSetStatus(lunch, status)) throw new Error("Tuhle změnu stavu obědu teď udělat nejde.");
+  await db().update(lunches).set({ status }).where(eq(lunches.id, lunchId));
   revalidatePath(`/obed/${lunchId}`);
+  revalidatePath("/kurator");
 }
 
 /** Hodnocení po obědě: palec + „snažil se mi něco prodat“. Každé nahlášení prodeje přičte profilu flag. */
@@ -154,12 +228,16 @@ export async function report(form: FormData) {
 
 // --- Admin ---
 
-/** Demo provozovatel je veřejný: skutečné (nedemo) účty a jejich data smí jen číst, moderovat jen fiktivní. */
-async function assertDemoAdminMay(adminId: string, targetUserId: string | null) {
-  if (!(await isDemoUser(adminId))) return;
+/** Demo provozovatel a demo kurátor jsou veřejní: skutečné (nedemo) účty a jejich data smí jen číst, měnit jen fiktivní. */
+async function mayTouch(actorId: string, targetUserId: string | null) {
+  if (!(await isDemoUser(actorId))) return true;
   const targetIsDemo = targetUserId ? await isDemoUser(targetUserId) : false;
-  if (!demoAdminMayModerate(targetUserId, targetIsDemo)) {
-    throw new Error("Demo provozovatel smí upravovat jen ukázková data, skutečné účty jen čte.");
+  return demoAdminMayModerate(targetUserId, targetIsDemo);
+}
+
+async function assertDemoAdminMay(actorId: string, targetUserId: string | null) {
+  if (!(await mayTouch(actorId, targetUserId))) {
+    throw new Error("Demo účet smí upravovat jen ukázková data, skutečné účty jen čte.");
   }
 }
 

@@ -11,7 +11,7 @@ import { DEMO_ACCOUNTS, type DemoAccount } from "./demo-account.ts";
  * `<salt hex>:<scrypt klíč hex>`, scrypt N=16384, r=16, p=1, 64 B, heslo NFKC, sůl jako hex řetězec.
  *
  * Idempotentní: chybějící uživatel/heslo se doplní, heslo se přepíše jen když neodpovídá `DEMO_PASSWORD`
- * (změna env), e-mail se označí jako ověřený. K tomu profil s rolí (provozovatel = `is_admin`).
+ * (změna env), e-mail se označí jako ověřený. K tomu profil s rolí (provozovatel = `is_admin`, kurátor = `is_curator`).
  * Volá se při buildu (scripts/demo-setup.mjs) a jako pojistka při přihlášení demo účtu (app/api/auth).
  * Soubor importuje i Node skript, proto jen relativní importy s příponou .ts a čisté typy.
  */
@@ -96,19 +96,31 @@ export async function ensureDemoAccount(client: DbConnection, account: DemoAccou
       ]);
     }
 
-    // Profil s rolí a jménem účtu (lib/demo-account.ts); zbytek ukázkových dat (obědy, žádosti) doplní lib/demo-data.ts při přihlášení.
+    // Profil s rolí a jménem účtu (lib/demo-account.ts); zbytek ukázkových dat (přihláška, pozvánky, stoly) doplní
+    // lib/demo-data.ts při přihlášení.
     const admin = account.role === "admin";
+    const curator = account.role === "curator";
     await client.query(
-      `INSERT INTO profiles (user_id, name, position, company, industry, bio, interests, city, districts, email, is_admin)
-       VALUES ($1, $2, $3, $4, 'IT a software', $5, '{AI,Startupy}', 'Praha', '{Anděl,Karlín}', $6, $7)
+      `INSERT INTO profiles (user_id, name, position, company, industry, bio, interests, city, districts, email, is_admin, is_curator)
+       VALUES ($1, $2, $3, $4, $5, $6, '{"Zdravotnické technologie",AI}', 'Praha', '{Anděl,Karlín}', $7, $8, $9)
        ON CONFLICT (user_id) DO NOTHING`,
-      [userId, account.name, account.profile.position, account.profile.company, account.profile.bio, account.email, admin],
+      [
+        userId,
+        account.name,
+        account.profile.position,
+        account.profile.company,
+        account.profile.industry ?? "IT a software",
+        account.profile.bio,
+        account.email,
+        admin,
+        curator,
+      ],
     );
-    // Role se nastavuje v kódu: provozovatel je vždy správce, ostatní demo účty nikdy, a nejsou zablokované.
-    await client.query(`UPDATE profiles SET is_admin = $2, banned = false WHERE user_id = $1 AND (is_admin <> $2 OR banned)`, [
-      userId,
-      admin,
-    ]);
+    // Role se nastavuje v kódu: provozovatel je vždy správce, kurátor vždy kurátor, ostatní ne; demo účty nejsou zablokované.
+    await client.query(
+      `UPDATE profiles SET is_admin = $2, is_curator = $3, banned = false WHERE user_id = $1 AND (is_admin <> $2 OR is_curator <> $3 OR banned)`,
+      [userId, admin, curator],
+    );
 
     await client.query("COMMIT");
     return userId;
