@@ -74,7 +74,12 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       {mode === "sign-in" && (
         <div className="mt-4 flex flex-col gap-2 border-t border-slate-200 pt-4">
           <p className="text-sm font-semibold">Vyzkoušet bez registrace</p>
-          <p className="text-xs text-slate-500">Jméno podle role, heslo pro všechny: {DEMO_PASSWORD_INPUT}</p>
+          <p className="text-xs text-slate-500">
+            Jméno podle role, heslo pro všechny: {DEMO_PASSWORD_INPUT}.{" "}
+            <Link href="/o-demu" className="underline">
+              O tomto demu – co funguje a jak ho předvést
+            </Link>
+          </p>
           {DEMO_ACCOUNTS.map((account) => (
             <button
               key={account.login}

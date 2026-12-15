@@ -144,6 +144,11 @@ function Landing() {
           Přihlásit
         </Link>
       </div>
+      <p className="mt-6 text-sm">
+        <Link href="/o-demu" className="underline">
+          O tomto demu – co funguje a jak ho předvést
+        </Link>
+      </p>
     </div>
   );
 }

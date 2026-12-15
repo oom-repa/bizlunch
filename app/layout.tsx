@@ -34,6 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {(role === "curator" || role === "admin") && <Link href="/kurator">Kurátor</Link>}
             {role === "admin" && <Link href="/admin">Admin</Link>}
             <span className="ml-auto flex gap-3">
+              <Link href="/o-demu">O tomto demu</Link>
               {account ? (
                 <>
                   <Link href="/profil">Profil</Link>

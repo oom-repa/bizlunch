@@ -87,6 +87,25 @@ Demo účty vznikají samy, bez registrace a ručního seedu (`lib/demo-auth-sto
 
 Role, jména a profily demo účtů jsou v kódu, ne v env. Dřívější demo účty (`demo@…`, `demo-admin@…`) v databázi zůstávají a dál se počítají jako demo účty; nové se založí při buildu nebo při prvním přihlášení. Kdo nemá profil, dostane po přihlášení ukázkový profil; do klubu se musí přihlásit přihláškou. Demo člen dostane schválenou přihlášku, potvrzený stůl, čekající pozvánku a proběhlý stůl k ohodnocení (`lib/demo-data.ts`). Demo účty nejde zablokovat. Demo provozovatel a demo kurátor jsou veřejní, proto smí blokovat, vyřizovat nahlášení, schvalovat přihlášky a zvát ke stolu jen ukázková data (profily `seed-…` ze seedu a demo účty); ostatní jen čtou (kontrola v `app/actions.ts`). E-maily demo účtů veřejnou registrací neprojdou.
 
+## Demo
+
+Stejný text je v appce na stránce „O tomto demu“ (`/o-demu`, odkaz v hlavičce, na úvodní a přihlašovací stránce; text v `lib/demo-guide.ts`).
+
+Pracovní oběd je uzavřený klub pracovních obědů. Do klubu se vstupuje přihláškou, kterou schvaluje kurátor. Kurátor z členů ručně skládá stoly šesti až osmi lidí na jedno téma (první téma: IT ve zdravotnictví) a posílá pozvánky; členové potvrdí účast a po obědě se navzájem ohodnotí. Pravidlo klubu: oběd je na seznámení, ne na prodej.
+
+**Role:** zájemkyně (`zajemce.jana`) vyplní přihlášku · člen (`clen.petr`) potvrzuje pozvánky, vidí kontakty a hodnotí · kurátor (`kurator.marek`) schvaluje přihlášky, skládá stoly a zve · provozovatel (`provozovatel`) nahlášení, blokování, čísla, přegenerování dema. Heslo pro všechny `demo`, na přihlašovací stránce tlačítka „Vyzkoušet jako …“.
+
+**Co opravdu funguje:** přihláška a její schválení; sestavení stolu (téma, termín, místo, 4–8 míst) z přijatých členů a pozvánky v aplikaci; potvrzení / odmítnutí pozvánky, po potvrzení restaurace a kontakty; hodnocení po obědě s „snažil/a se mi něco prodat“ (dvě nahlášení = štítek a nejde pozvat); nahlášení, blokování, čísla klubu; tlačítko „Mám zájem o členství“; zpětná vazba.
+
+**Co je simulované nebo chybí:** ukázkoví členové se nepřihlašují (jejich přihlášky, potvrzení a hodnocení jsou předpřipravená, pozvánky jim zůstanou „pozván/a“); žádné e-maily ani SMS, vše jen v aplikaci; členství nejde zaplatit, jen projevit zájem; rezervace restaurace se nedělá; demo kurátor a provozovatel smí měnit jen ukázková data; registrace jen pro pozvané e-maily. Data v demu jsou vymyšlená.
+
+**Ukázka za pět minut:**
+1. Zájemkyně Jana odešle přihlášku do klubu.
+2. Kurátor Marek ji přijme, sestaví stůl na téma IT ve zdravotnictví a pozve Janu a Petra.
+3. Člen Petr v Mém klubu potvrdí pozvánku; v detailu stolu uvidí restauraci a kontakty.
+4. Petr v Mých obědech ohodnotí proběhlý stůl; „snažil se mi něco prodat“ u Hynka = štítek, kurátor ho už nepozve.
+5. Provozovatel v Adminu uvidí nahlášení, čísla klubu a zájem o členství.
+
 ## Zpětná vazba
 
 - Tlačítko „💬 Zpětná vazba“ vpravo dole na každé stránce, i bez přihlášení (`components/feedback-widget.tsx`): typ Chyba / Nápad / Dojem, text s diktováním (Web Speech API, kde ho prohlížeč má) a nepovinné „Kdo jste“. Samo se přiloží: adresa stránky, verze (commit z `VERCEL_GIT_COMMIT_SHA`), přihlášený účet a role, prohlížeč, velikost okna a poslední chyba z konzole. Obsah, který uživatel do appky vložil, ne.
