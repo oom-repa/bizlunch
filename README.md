@@ -1,6 +1,8 @@
 # Pracovní oběd (bizlunch)
 
-Business lunch networking (MVP): vypíšu, kdy a kde jdu na oběd, ostatní se přidají (hostitel schvaluje), po schválení všichni vidí kontakty a místo. 1:1 i skupinově (např. 3+3). Anti-sales mechaniky: pravidlo „Oběd je na seznámení, ne na prodej“, hodnocení po obědě s flagem „snažil se mi něco prodat“ (2 flagy = štítek a shadowban z feedu), nahlášení profilu/obědu, admin.
+Kurátorovaný klub pracovních obědů (MVP): vstup jen přes přihlášku (kdo jsem, co dělám, koho chci potkat), kterou schvaluje kurátor. Kurátor z členů skládá stoly (termín, místo, téma, 6–8 lidí) a posílá pozvánky, členové potvrzují účast; po potvrzení vidí místo a kontakty. První téma: IT ve zdravotnictví. Anti-sales mechaniky: pravidlo „Oběd je na seznámení, ne na prodej“, hodnocení po obědě s flagem „snažil se mi něco prodat“ (2 flagy = štítek a kurátor ho nemůže pozvat), nahlášení profilu/stolu, admin. Stránka členství s tlačítkem zájmu.
+
+Původní otevřený tvar (kdokoli vypíše oběd, ostatní se přidávají) byl nahrazen klubem (issue #1); tabulky `lunch_requests` a `lunch_demands` zůstaly kvůli historickým datům.
 
 **Stack:** Next.js 16 (App Router) + TypeScript + Tailwind (mobile-first, PWA manifest), Neon Postgres + Drizzle (jen query builder), Neon Auth (Managed Better Auth, e-mail + heslo). Hosting Vercel (`fra1`), `Dockerfile` jako záložní cesta.
 
@@ -51,27 +53,31 @@ Manažeři, podnikatelé a profesionálové ve stejném městě.
 
 ## Stránky
 
-- `/` – feed nadcházejících obědů s filtrem (město, čtvrť, datum, obor hostitele, záměr); bez přihlášení úvodní stránka
+- `/` – bez přihlášení úvodní stránka; uchazeč: přihláška do klubu / stav přihlášky; člen: „Můj klub“ (pozvánky ke stolu s Potvrdit / Tentokrát ne, potvrzené stoly)
 - `/profil` – profil (po registraci povinný, se souhlasem s pravidly)
-- `/obed/novy`, `/obed/[id]` – vypsání obědu; detail: žádost o přidání, schvalování (hostitel), účastníci s kontakty, hodnocení po obědě, nahlášení
-- `/moje` – nadcházející obědy s kontakty, moje žádosti, historie
-- `/lide/[id]` – profil (kontakty jen pro toho, kdo s ním sdílí oběd), nahlášení
-- `/admin` – nahlášení, profily s flagy, ban/unban, metriky (vypsané, uskutečněné, fill rate)
+- `/obed/[id]` – detail stolu (jen pro pozvané, účastníky a kurátora): potvrzení pozvánky, kdo je u stolu s kontakty, hodnocení po obědě, nahlášení; kurátor označí „proběhl“ / zruší
+- `/moje` – potvrzené stoly s kontakty a historie
+- `/kurator` – kurátor (a provozovatel): přihlášky ke schválení, sestavení stolu z přijatých členů (bez štítku prodeje) s pozvánkami, přehled stolů a stavu pozvánek
+- `/clenstvi` – co členství obsahuje, cena (text z env `MEMBERSHIP_PRICE_TEXT`, v kódu není) a tlačítko „Mám zájem o členství“
+- `/lide/[id]` – profil (kontakty jen pro toho, kdo s ním sdílí stůl), nahlášení
+- `/admin` – nahlášení, profily s flagy, ban/unban, čísla (členové, přihlášky, zájem o členství, stoly, fill rate, potvrzené pozvánky)
 
 ## Struktura
 
 - `app/actions.ts` – všechny zápisy (server actions) včetně kontroly oprávnění; `lib/queries.ts` – čtení. Kontakty a místo obědu vrací jen schváleným účastníkům téhož obědu („RLS“ ze zadání vynucená na serveru).
 - `lib/rules.ts` – číselníky (obory, záměry, města a čtvrti) a čistá logika (shadowban, kapacita, fill rate); testy v `tests/`
 - `lib/access.ts` – profil přihlášeného uživatele, `requireProfile()`, `requireAdmin()`; `lib/auth.ts` – Neon Auth
-- `migrations/NNN_*.sql` + `scripts/migrate.mjs` – migrace (na Vercelu při produkčním buildu); `seed.sql` – fiktivní data, nahrávaná automaticky při buildu (10 profilů, 6 vypsaných obědů, 1 proběhlý s hodnocením)
-- Hostitel je od vypsání účastníkem a počítá se do kapacity. Naplněný oběd má stav `full` a z feedu zmizí.
+- `migrations/NNN_*.sql` + `scripts/migrate.mjs` – migrace (na Vercelu při produkčním buildu); `seed.sql` – vymyšlená data, nahrávaná automaticky při buildu (kurátorka, 13 členů, 3 čekající přihlášky, 3 nadcházející stoly s pozvánkami, 1 proběhlý s hodnocením)
+- Stůl je oběd druhu `club` (`lunches.kind`) s tématem; hostitelem je kurátor, který ho sestavil (do kapacity se nepočítá). Pozvánky jsou v `lunch_invitations`, potvrzením se člen stane účastníkem (`lunch_participants`). Po naplnění má stůl stav `full`. Přihlášky jsou v `club_applications` (člen = schválená přihláška), zájem o členství v `membership_interest`, kurátor má v profilu `is_curator`.
 
 Vyzkoušení: na přihlašovací stránce tlačítka „Vyzkoušet jako …“ nebo ručně jméno a heslo. Každá role má jeden personalizovaný demo účet (`lib/demo-account.ts`, jméno = role + křestní jméno), heslo je pro všechny `demo`:
 
 | Jméno | Heslo | V appce | Role |
 | --- | --- | --- | --- |
-| `clen.petr` | `demo` | Petr Zkušební, konzultant | člen (profil, vypsaný a proběhlý oběd, žádosti) |
-| `provozovatel` | `demo` | Provozovatel BizLunch | provozovatel (po přihlášení rovnou `/admin`: nahlášení, blokování, čísla) |
+| `zajemce.jana` | `demo` | Jana Svobodová, ředitelka digitalizace nemocnice | uchazečka (vyplní přihlášku do klubu a čeká na schválení) |
+| `clen.petr` | `demo` | Petr Novotný, konzultant | člen (čekající pozvánka, potvrzený stůl, proběhlý stůl k ohodnocení) |
+| `kurator.marek` | `demo` | Marek Dvořák, kurátor klubu | kurátor (po přihlášení rovnou `/kurator`: přihlášky, sestavení stolu, pozvánky) |
+| `provozovatel` | `demo` | Provozovatel BizLunch | provozovatel (po přihlášení rovnou `/admin`: nahlášení, blokování, čísla; smí i vše jako kurátor) |
 
 Původní `demo` / `demo` funguje dál jako skrytý alias provozovatele, dřívější `demo1` (člen) a `demo2` (provozovatel) také; na stránce nejsou. Server (`app/api/auth/[...path]`) jméno přeloží na skrytý technický e-mail demo účtu (`<jméno>@bizlunch-demo.cz`) a skutečné heslo z env `DEMO_PASSWORD`; uživatel e-mail nevidí ani nezadává.
 
@@ -79,13 +85,34 @@ Demo účty vznikají samy, bez registrace a ručního seedu (`lib/demo-auth-sto
 - **Při buildu** (`npm run vercel-build` → `scripts/demo-setup.mjs`, po migracích, jen produkční build): nahraje `seed.sql` (idempotentně) a demo účty zapíše přímo do schématu `neon_auth` téže databáze – uživatel v `neon_auth."user"` s ověřeným e-mailem, heslo v `neon_auth.account` (`providerId = 'credential'`) jako hash ve formátu Better Auth (scrypt, `sůl:klíč` v hex) – plus profil s rolí (provozovatel `is_admin`). Přímý zápis nepotřebuje Origin z trusted domains ani běžící appku a neprochází veřejnou registrací. Opakovaný běh nic nezdvojí; změněné `DEMO_PASSWORD` hash přepíše.
 - **Pojistka při přihlášení**: chybí-li účet (nebo nesedí heslo), `app/api/auth` ho před přihlášením demo účtu založí stejnou funkcí.
 
-Role, jména a profily demo účtů jsou v kódu, ne v env. Dřívější demo účty (`demo@…`, `demo-admin@…`) v databázi zůstávají a dál se počítají jako demo účty; nové se založí při buildu nebo při prvním přihlášení. Kdo ještě nemá žádný oběd, dostane po přihlášení vlastní vypsaný oběd s účastnicí a žádostí a jednu svou žádost (`lib/demo-data.ts`), demo účty navíc proběhlý oběd k ohodnocení. Demo účty nejde zablokovat. Demo provozovatel je veřejný, proto smí blokovat a vyřizovat nahlášení jen u ukázkových dat (profily `seed-…` ze seedu a demo účty); ostatní jen čte (kontrola v `app/actions.ts`). E-maily demo účtů veřejnou registrací neprojdou.
+Role, jména a profily demo účtů jsou v kódu, ne v env. Dřívější demo účty (`demo@…`, `demo-admin@…`) v databázi zůstávají a dál se počítají jako demo účty; nové se založí při buildu nebo při prvním přihlášení. Kdo nemá profil, dostane po přihlášení ukázkový profil; do klubu se musí přihlásit přihláškou. Demo člen dostane schválenou přihlášku, potvrzený stůl, čekající pozvánku a proběhlý stůl k ohodnocení (`lib/demo-data.ts`). Demo účty nejde zablokovat. Demo provozovatel a demo kurátor jsou veřejní, proto smí blokovat, vyřizovat nahlášení, schvalovat přihlášky a zvát ke stolu jen ukázková data (profily `seed-…` ze seedu a demo účty); ostatní jen čtou (kontrola v `app/actions.ts`). E-maily demo účtů veřejnou registrací neprojdou.
+
+## Demo
+
+Stejný text je v appce na stránce „O tomto demu“ (`/o-demu`, odkaz v hlavičce, na úvodní a přihlašovací stránce; text v `lib/demo-guide.ts`).
+
+Pracovní oběd je uzavřený klub pracovních obědů. Do klubu se vstupuje přihláškou, kterou schvaluje kurátor. Kurátor z členů ručně skládá stoly šesti až osmi lidí na jedno téma (první téma: IT ve zdravotnictví) a posílá pozvánky; členové potvrdí účast a po obědě se navzájem ohodnotí. Pravidlo klubu: oběd je na seznámení, ne na prodej.
+
+**Role:** zájemkyně (`zajemce.jana`) vyplní přihlášku · člen (`clen.petr`) potvrzuje pozvánky, vidí kontakty a hodnotí · kurátor (`kurator.marek`) schvaluje přihlášky, skládá stoly a zve · provozovatel (`provozovatel`) nahlášení, blokování, čísla, přegenerování dema. Heslo pro všechny `demo`, na přihlašovací stránce tlačítka „Vyzkoušet jako …“.
+
+**Co opravdu funguje:** přihláška a její schválení; přegenerování demo dat; sestavení stolu (téma, termín, místo, 4–8 míst) z přijatých členů a pozvánky v aplikaci; potvrzení / odmítnutí pozvánky, po potvrzení restaurace a kontakty; hodnocení po obědě s „snažil/a se mi něco prodat“ (dvě nahlášení = štítek a nejde pozvat); nahlášení, blokování, čísla klubu; tlačítko „Mám zájem o členství“; zpětná vazba.
+
+**Co je simulované nebo chybí:** ukázkoví členové se nepřihlašují (jejich přihlášky, potvrzení a hodnocení jsou předpřipravená, pozvánky jim zůstanou „pozván/a“); žádné e-maily ani SMS, vše jen v aplikaci; členství nejde zaplatit, jen projevit zájem; rezervace restaurace se nedělá; demo kurátor a provozovatel smí měnit jen ukázková data; registrace jen pro pozvané e-maily. Data v demu jsou vymyšlená.
+
+**Přegenerovat demo data:** tlačítko v Adminu a na stránce „O tomto demu“ (pro přihlášené) smaže všechna demo data – ukázkové profily `seed-…`, demo účty a vše, co k nim patří (přihlášky, stoly, pozvánky, hodnocení, nahlášení, zájem o členství) – a nahraje výchozí sadu ze `seed.sql` s daty relativními k dnešku, včetně demo účtů pro všechny role (`lib/demo-reset.ts`). Data skutečných účtů mimo ukázkové stoly a tabulka `feedback` zůstávají. Ručně: `npm run db:reset-demo`. Automatické testy (`npm test`) databázi nepoužívají, takže v datech nic nenechávají.
+
+**Ukázka za pět minut:**
+1. Zájemkyně Jana odešle přihlášku do klubu.
+2. Kurátor Marek ji přijme, sestaví stůl na téma IT ve zdravotnictví a pozve Janu a Petra.
+3. Člen Petr v Mém klubu potvrdí pozvánku; v detailu stolu uvidí restauraci a kontakty.
+4. Petr v Mých obědech ohodnotí proběhlý stůl; „snažil se mi něco prodat“ u Hynka = štítek, kurátor ho už nepozve.
+5. Provozovatel v Adminu uvidí nahlášení, čísla klubu a zájem o členství a na konci klikne na „Přegenerovat demo data“.
 
 ## Zpětná vazba
 
 - Tlačítko „💬 Zpětná vazba“ vpravo dole na každé stránce, i bez přihlášení (`components/feedback-widget.tsx`): typ Chyba / Nápad / Dojem, text s diktováním (Web Speech API, kde ho prohlížeč má) a nepovinné „Kdo jste“. Samo se přiloží: adresa stránky, verze (commit z `VERCEL_GIT_COMMIT_SHA`), přihlášený účet a role, prohlížeč, velikost okna a poslední chyba z konzole. Obsah, který uživatel do appky vložil, ne.
 - Po proběhlém obědě se účastníka zeptáme „Šli byste znovu?“ a „Zaplatili byste za takové obědy členství? Kolik?“ (`components/lunch-survey.tsx`, tabulka `lunch_feedback`). Nejvýš jednou za návštěvu, jde zavřít.
-- Prázdný přehled se ptá „Kdy a kde byste chtěli jít?“ a ukládá poptávku (`lunch_demands`).
+- Dřívější otevřený přehled ukládal poptávku „Kdy a kde byste chtěli jít?“ (`lunch_demands`); v klubu je místo ní tlačítko „Mám zájem o členství“ (`membership_interest`). Obojí je v `/admin`.
 - `?od=jmeno` v odkazu se uloží do cookie a přidá se ke všemu, co ten člověk pošle.
 - Vše jde do tabulky `feedback` a zároveň (pokud je nastaven `FEEDBACK_GITHUB_TOKEN`) jako issue do soukromého repa `FEEDBACK_GITHUB_REPO` (výchozí `oom-repa/zpetna-vazba`) se štítkem `bizlunch`. Token má jen právo zakládat issues v tom repu a nikdy nejde do prohlížeče. Přehled odpovědí, poptávek a zpětné vazby je v `/admin`.
 
@@ -95,6 +122,7 @@ Role, jména a profily demo účtů jsou v kódu, ne v env. Dřívější demo �
 cp .env.example .env.local   # hodnoty z Neon konzole
 npm install
 npm run db:migrate && npm run db:seed   # seed + demo účty (na Vercelu proběhne samo při buildu)
+npm run db:reset-demo                   # vrátí demo data do výchozího stavu (jako tlačítko v appce)
 npm run dev
 npm test && npm run lint && npm run build
 ```

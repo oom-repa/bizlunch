@@ -45,6 +45,49 @@ export const CITIES: Record<string, string[]> = {
   Ostrava: ["Centrum", "Poruba"],
 };
 
+/** Témata klubových stolů; první je výchozí. */
+export const CLUB_TOPICS = [
+  "IT ve zdravotnictví",
+  "Finance a investice",
+  "Startupy a zakladatelé",
+  "Průmysl a výroba",
+  "Marketing a obchod",
+] as const;
+
+/** Velikost stolu: kurátor skládá obědy 6–8 lidí (menší jde také, kdyby někdo vypadl). */
+export const TABLE_MIN = 4;
+export const TABLE_MAX = 8;
+export const TABLE_DEFAULT = 6;
+
+/** Role v klubu podle profilu a stavu přihlášky. */
+export type ClubRole = "admin" | "curator" | "member" | "applicant" | "visitor";
+
+export function clubRole(
+  p: { isAdmin: boolean; isCurator: boolean } | null,
+  applicationStatus: "pending" | "approved" | "rejected" | null,
+): ClubRole {
+  if (!p) return "visitor";
+  if (p.isAdmin) return "admin";
+  if (p.isCurator) return "curator";
+  if (applicationStatus === "approved") return "member";
+  return applicationStatus ? "applicant" : "visitor";
+}
+
+/** Kurátor (a provozovatel) skládá stoly a schvaluje přihlášky. */
+export function canCurate(p: { isAdmin: boolean; isCurator: boolean } | null) {
+  return !!p && (p.isAdmin || p.isCurator);
+}
+
+/** Na stůl lze pozvat jen člena bez štítku prodeje a bez blokace. */
+export function canInvite(p: { salesFlags: number; banned: boolean }) {
+  return !isShadowbanned(p);
+}
+
+/** Míra potvrzení pozvánek (potvrzené / všechny rozhodnuté i čekající), v procentech. */
+export function acceptanceRate(statuses: string[]) {
+  return statuses.length ? Math.round((statuses.filter((s) => s === "accepted").length / statuses.length) * 100) : 0;
+}
+
 export const REPORT_REASONS = ["Snaha něco prodat", "Nevhodné chování", "Nepřišel/a", "Jiné"] as const;
 
 /** Od tolika nahlášení prodeje (z hodnocení po obědě) dostane profil štítek a zmizí z feedu. */

@@ -1,5 +1,6 @@
 /**
- * Demo přihlášení: personalizované jméno role (`clen.petr`, `provozovatel`) a heslo `demo` pro všechny.
+ * Demo přihlášení: personalizované jméno role (`zajemce.jana`, `clen.petr`, `kurator.marek`, `provozovatel`)
+ * a heslo `demo` pro všechny.
  * Neon Auth chce e-mail a heslo aspoň 8 znaků, proto server (app/api/auth/[...path]/route.ts)
  * přihlášení přeloží na skrytý technický e-mail demo účtu a skutečné heslo z env `DEMO_PASSWORD`
  * (v kódu není). Účty zakládá automaticky lib/demo-auth-store.ts (build i první přihlášení).
@@ -7,11 +8,13 @@
  */
 export const DEMO_PASSWORD_INPUT = "demo";
 
-export type DemoRole = "member" | "admin";
+export type DemoRole = "applicant" | "member" | "curator" | "admin";
 
 /** Profil demo účtu (jméno odpovídá přihlašovacímu jménu). */
 export type DemoProfile = {
   position: string;
+  /** Obor z lib/rules.ts INDUSTRIES; výchozí „IT a software“. */
+  industry?: string;
   company: string;
   bio: string;
 };
@@ -31,16 +34,44 @@ export type DemoAccount = {
 // provozovatel jen `provozovatel`. E-maily jsou technické (uživatel je nevidí ani nezadává).
 export const DEMO_ACCOUNTS: DemoAccount[] = [
   {
+    login: "zajemce.jana",
+    email: "zajemce.jana@bizlunch-demo.cz",
+    name: "Jana Svobodová",
+    role: "applicant",
+    label: "zájemkyně Jana",
+    description: "vyplní přihlášku do klubu a čeká na schválení",
+    profile: {
+      position: "Ředitelka digitalizace",
+      company: "Nemocnice Horní Lipová",
+      industry: "Zdravotnictví",
+      bio: "Digitalizace nemocnice, nemocniční informační systém a e-recepty. Hledám lidi, kteří to už zvládli.",
+    },
+  },
+  {
     login: "clen.petr",
     email: "clen.petr@bizlunch-demo.cz",
-    name: "Petr Zkušební",
+    name: "Petr Novotný",
     role: "member",
     label: "člen Petr",
-    description: "profil, vypsaný a proběhlý oběd, žádosti",
+    description: "pozvánka ke stolu, potvrzený oběd, hodnocení po obědě",
     profile: {
       position: "Konzultant",
-      company: "Ukázková firma s.r.o.",
-      bio: "Petr, konzultant pro zavádění AI ve firmách. Rád poznám lidi z jiných oborů.",
+      company: "Datové poradenství s.r.o.",
+      bio: "Konzultant pro zavádění AI ve zdravotnictví. Rád poznám lidi z nemocnic a laboratoří.",
+    },
+  },
+  {
+    login: "kurator.marek",
+    email: "kurator.marek@bizlunch-demo.cz",
+    name: "Marek Dvořák",
+    role: "curator",
+    label: "kurátor Marek",
+    description: "schvaluje přihlášky, skládá stoly a posílá pozvánky",
+    profile: {
+      position: "Kurátor klubu",
+      company: "Pracovní oběd",
+      industry: "Jiné",
+      bio: "Skládám stoly tak, aby se u nich potkali lidé, kteří si mají co říct.",
     },
   },
   {
@@ -49,7 +80,7 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     name: "Provozovatel BizLunch",
     role: "admin",
     label: "provozovatel",
-    description: "nahlášení, blokování, statistiky",
+    description: "nahlášení, blokování, čísla klubu, přegenerování dema",
     profile: {
       position: "Provozovatel",
       company: "BizLunch",

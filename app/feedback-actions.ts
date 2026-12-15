@@ -13,6 +13,7 @@ import { feedback, lunchDemands, lunchFeedback } from "@/lib/schema";
 
 export type ClientContext = { pageUrl: string; userAgent: string; viewport: string; lastError: string };
 
+const ROLE_NAMES = { admin: "provozovatel", curator: "kurátor", member: "člen", applicant: "uchazeč", visitor: "bez přihlášky" } as const;
 const clip = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 const appVersion = () => (process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.APP_VERSION ?? "dev").slice(0, 12);
 
@@ -32,7 +33,7 @@ async function record(kind: Kind, message: string, ctx: ClientContext, who = "")
     pageUrl: clip(ctx.pageUrl, 500),
     appVersion: appVersion(),
     account: account ? account.user.email : "",
-    role: !account ? "nepřihlášený" : profile?.isAdmin ? "správce" : profile ? "uživatel" : "bez profilu",
+    role: !account ? "nepřihlášený" : profile ? ROLE_NAMES[account.role] : "bez profilu",
     userAgent: clip(ctx.userAgent, 300),
     viewport: clip(ctx.viewport, 30),
     lastError: clip(ctx.lastError, 1000),

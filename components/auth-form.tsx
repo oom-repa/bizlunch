@@ -5,6 +5,9 @@ import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD_INPUT } from "@/lib/demo-account";
 
+/** Kam demo účet po přihlášení přesměrovat. */
+const DEMO_START = { applicant: "/", member: "/", curator: "/kurator", admin: "/admin" } as const;
+
 export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -36,7 +39,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
 
   return (
     <form onSubmit={submit} className="mx-auto mt-16 flex max-w-sm flex-col gap-3 px-4">
-      <h1 className="text-2xl font-bold">{mode === "sign-up" ? "Registrace" : "Přihlášení"}</h1>
+      <h1 className="text-2xl font-bold">{mode === "sign-up" ? "Registrace do klubu" : "Přihlášení"}</h1>
       {mode === "sign-up" && <input name="name" placeholder="Jméno" required className="input" />}
       {/* Při přihlášení type="text", aby prošlo i jméno „clen.petr“ (na demo účet ho přeloží server). */}
       <input
@@ -71,13 +74,18 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       {mode === "sign-in" && (
         <div className="mt-4 flex flex-col gap-2 border-t border-slate-200 pt-4">
           <p className="text-sm font-semibold">Vyzkoušet bez registrace</p>
-          <p className="text-xs text-slate-500">Jméno podle role, heslo pro všechny: {DEMO_PASSWORD_INPUT}</p>
+          <p className="text-xs text-slate-500">
+            Jméno podle role, heslo pro všechny: {DEMO_PASSWORD_INPUT}.{" "}
+            <Link href="/o-demu" className="underline">
+              O tomto demu – co funguje a jak ho předvést
+            </Link>
+          </p>
           {DEMO_ACCOUNTS.map((account) => (
             <button
               key={account.login}
               type="button"
               disabled={pending}
-              onClick={() => send(account.login, DEMO_PASSWORD_INPUT, "", account.role === "admin" ? "/admin" : "/")}
+              onClick={() => send(account.login, DEMO_PASSWORD_INPUT, "", DEMO_START[account.role])}
               className="btn text-left"
             >
               Vyzkoušet jako {account.label} – {account.login}

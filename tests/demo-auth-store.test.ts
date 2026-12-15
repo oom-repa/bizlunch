@@ -50,7 +50,7 @@ test("chybějící demo účet se založí s ověřeným e-mailem, heslem a rol�
 });
 
 test("existující účet se správným heslem se nepřepíše, se starým heslem ano", async () => {
-  const member = DEMO_ACCOUNTS[0];
+  const member = DEMO_ACCOUNTS.find((a) => a.role === "member")!;
   const state = { user: "u-9", password: await hashPassword("spravne-heslo") };
   const first = fakeDb(state);
   await ensureDemoAccount(first.client, member, "spravne-heslo");
@@ -90,6 +90,27 @@ test("personalizovaný účet dostane jméno a profil podle přihlašovacího jm
   const user = calls.find((c) => c.text.includes('INSERT INTO neon_auth."user"'))!;
   assert.deepEqual(user.values, [member.name, member.email]);
   const profile = calls.find((c) => c.text.includes("INSERT INTO profiles"))!;
-  assert.deepEqual(profile.values.slice(0, 5), ["u-2", "Petr Zkušební", member.profile.position, member.profile.company, member.profile.bio]);
-  assert.equal(profile.values.at(-1), false);
+  assert.deepEqual(profile.values.slice(0, 4), ["u-2", member.name, member.profile.position, member.profile.company]);
+  assert.equal(profile.values[5], member.profile.bio);
+  assert.deepEqual(profile.values.slice(-2), [false, false]);
+});
+
+test("kurátor dostane příznak kurátora, provozovatel správce", async () => {
+  for (const [role, expected] of [
+    ["curator", [false, true]],
+    ["admin", [true, false]],
+  ] as const) {
+    const account = DEMO_ACCOUNTS.find((a) => a.role === role)!;
+    const calls: { text: string; values: unknown[] }[] = [];
+    const client: DbConnection = {
+      async query(text, values = []) {
+        calls.push({ text, values });
+        if (text.includes('INSERT INTO neon_auth."user"')) return { rows: [{ id: "u-3" }] };
+        return { rows: [] };
+      },
+    };
+    await ensureDemoAccount(client, account, "demo-heslo-123");
+    const update = calls.find((c) => c.text.startsWith("UPDATE profiles"))!;
+    assert.deepEqual(update.values.slice(1), expected);
+  }
 });

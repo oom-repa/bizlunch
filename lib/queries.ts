@@ -1,18 +1,20 @@
-import { and, arrayContains, asc, desc, eq, gte, inArray, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, ne, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
+  clubApplications,
   feedback,
   lunchDemands,
   lunchFeedback,
+  lunchInvitations,
   lunchParticipants,
-  lunchRequests,
   lunches,
+  membershipInterest,
   postReviews,
   profiles,
   reports,
   type Profile,
 } from "@/lib/schema";
-import { SALES_FLAG_LIMIT, todayPrague } from "@/lib/rules";
+import { canInvite, todayPrague } from "@/lib/rules";
 
 // „RLS“ ze zadání: kontakty a místo obědu vrací jen tyto funkce a jen schváleným účastníkům téhož obědu.
 
@@ -36,31 +38,6 @@ export function publicProfile(p: Profile) {
 }
 export type PublicProfile = ReturnType<typeof publicProfile>;
 
-export type FeedFilters = { city?: string; district?: string; date?: string; industry?: string; tag?: string };
-
-/** Feed: otevřené nadcházející obědy; hostitelé se štítkem prodeje nebo zablokovaní se nezobrazují (shadowban). */
-export async function feed(f: FeedFilters) {
-  const rows = await db()
-    .select({ lunch: lunches, host: profiles, participants: participantCount })
-    .from(lunches)
-    .innerJoin(profiles, eq(profiles.userId, lunches.hostId))
-    .where(
-      and(
-        eq(lunches.status, "open"),
-        gte(lunches.date, todayPrague()),
-        eq(profiles.banned, false),
-        lt(profiles.salesFlags, SALES_FLAG_LIMIT),
-        f.city ? eq(lunches.city, f.city) : undefined,
-        f.district ? eq(lunches.district, f.district) : undefined,
-        f.date ? eq(lunches.date, f.date) : undefined,
-        f.industry ? eq(profiles.industry, f.industry) : undefined,
-        f.tag ? arrayContains(lunches.tags, [f.tag]) : undefined,
-      ),
-    )
-    .orderBy(asc(lunches.date), asc(lunches.time));
-  return rows.map((r) => ({ ...r, lunch: { ...r.lunch, placeText: "" }, host: publicProfile(r.host) }));
-}
-
 export async function isParticipant(lunchId: string, userId: string) {
   const [row] = await db()
     .select()
@@ -69,9 +46,9 @@ export async function isParticipant(lunchId: string, userId: string) {
   return Boolean(row);
 }
 
-/** Účastníci obědu s kontakty – jen pro účastníka téhož obědu. */
-export async function participantsWithContacts(lunchId: string, viewerId: string) {
-  if (!(await isParticipant(lunchId, viewerId))) return null;
+/** Účastníci obědu s kontakty – jen pro účastníka téhož obědu (a kurátora, který stůl skládá). */
+export async function participantsWithContacts(lunchId: string, viewerId: string, curator = false) {
+  if (!curator && !(await isParticipant(lunchId, viewerId))) return null;
   return db()
     .select({ profile: profiles })
     .from(lunchParticipants)
@@ -80,8 +57,8 @@ export async function participantsWithContacts(lunchId: string, viewerId: string
     .then((rows) => rows.map((r) => r.profile));
 }
 
-/** Detail obědu z pohledu přihlášeného uživatele. */
-export async function lunchDetail(lunchId: string, viewerId: string) {
+/** Detail stolu z pohledu přihlášeného uživatele (`curator` = kurátor nebo provozovatel). */
+export async function lunchDetail(lunchId: string, viewerId: string, curator = false) {
   const [row] = await db()
     .select({ lunch: lunches, host: profiles, participants: participantCount })
     .from(lunches)
@@ -89,28 +66,20 @@ export async function lunchDetail(lunchId: string, viewerId: string) {
     .where(eq(lunches.id, lunchId));
   if (!row) return null;
 
-  const people = await participantsWithContacts(lunchId, viewerId);
-  const isHost = row.lunch.hostId === viewerId;
-  const requests = isHost
-    ? await db()
-        .select({ request: lunchRequests, profile: profiles })
-        .from(lunchRequests)
-        .innerJoin(profiles, eq(profiles.userId, lunchRequests.userId))
-        .where(and(eq(lunchRequests.lunchId, lunchId), eq(lunchRequests.status, "pending")))
-        .orderBy(asc(lunchRequests.createdAt))
-    : [];
-  const [myRequest] = await db()
+  const people = await participantsWithContacts(lunchId, viewerId, curator);
+  const isParticipantMe = !!people?.some((p) => p.userId === viewerId);
+  const [myInvitation] = await db()
     .select()
-    .from(lunchRequests)
-    .where(and(eq(lunchRequests.lunchId, lunchId), eq(lunchRequests.userId, viewerId)));
-  const myReviews = people
+    .from(lunchInvitations)
+    .where(and(eq(lunchInvitations.lunchId, lunchId), eq(lunchInvitations.userId, viewerId)));
+  const myReviews = isParticipantMe
     ? await db()
         .select()
         .from(postReviews)
         .where(and(eq(postReviews.lunchId, lunchId), eq(postReviews.fromUser, viewerId)))
     : [];
 
-  const [survey] = people
+  const [survey] = isParticipantMe
     ? await db()
         .select()
         .from(lunchFeedback)
@@ -123,14 +92,13 @@ export async function lunchDetail(lunchId: string, viewerId: string) {
     host: publicProfile(row.host),
     participantCount: row.participants,
     people,
-    isHost,
-    requests: requests.map((r) => ({ request: r.request, profile: publicProfile(r.profile) })),
-    myRequest: myRequest ?? null,
+    isParticipant: isParticipantMe,
+    myInvitation: myInvitation ?? null,
     reviewedIds: new Set(myReviews.map((r) => r.aboutUser)),
   };
 }
 
-/** Moje obědy (jako host i host-ující) a moje čekající žádosti. */
+/** Moje stoly (kde jsem účastník). */
 export async function myLunches(userId: string) {
   const mine = await db()
     .select({ lunch: lunches, participants: participantCount })
@@ -148,16 +116,8 @@ export async function myLunches(userId: string) {
         .where(and(inArray(lunchParticipants.lunchId, ids), ne(lunchParticipants.userId, userId)))
     : [];
 
-  const pending = await db()
-    .select({ request: lunchRequests, lunch: lunches })
-    .from(lunchRequests)
-    .innerJoin(lunches, eq(lunches.id, lunchRequests.lunchId))
-    .where(and(eq(lunchRequests.userId, userId), ne(lunchRequests.status, "approved")))
-    .orderBy(desc(lunchRequests.createdAt));
-
   return {
     lunches: mine.map((m) => ({ ...m, people: people.filter((p) => p.lunchId === m.lunch.id).map((p) => p.profile) })),
-    pending,
   };
 }
 
@@ -167,6 +127,71 @@ export async function sharesLunch(a: string, b: string) {
     SELECT 1 FROM lunch_participants x JOIN lunch_participants y ON x.lunch_id = y.lunch_id
     WHERE x.user_id = ${a} AND y.user_id = ${b} LIMIT 1`);
   return rows.rows.length > 0;
+}
+
+// --- Klub ---
+
+const inviteeProfile = { userId: profiles.userId, name: profiles.name, position: profiles.position, company: profiles.company };
+
+/** Úvod člena: čekající pozvánky na nadcházející stoly a potvrzené nadcházející stoly. */
+export async function clubHome(userId: string) {
+  const rows = await db()
+    .select({ invitation: lunchInvitations, lunch: lunches, participants: participantCount })
+    .from(lunchInvitations)
+    .innerJoin(lunches, eq(lunches.id, lunchInvitations.lunchId))
+    .where(
+      and(
+        eq(lunchInvitations.userId, userId),
+        ne(lunchInvitations.status, "declined"),
+        gte(lunches.date, todayPrague()),
+        inArray(lunches.status, ["open", "full"]),
+      ),
+    )
+    .orderBy(asc(lunches.date), asc(lunches.time));
+  return {
+    invitations: rows.filter((r) => r.invitation.status === "invited").map((r) => ({ ...r, lunch: { ...r.lunch, placeText: "" } })),
+    upcoming: rows.filter((r) => r.invitation.status === "accepted"),
+  };
+}
+
+/** Pro kurátora: přihlášky ke schválení, členové k pozvání a stoly s pozvánkami. */
+export async function curatorOverview() {
+  const applications = await db()
+    .select({ application: clubApplications, profile: profiles })
+    .from(clubApplications)
+    .innerJoin(profiles, eq(profiles.userId, clubApplications.userId))
+    .orderBy(desc(clubApplications.createdAt));
+
+  const tables = await db()
+    .select({ lunch: lunches, participants: participantCount })
+    .from(lunches)
+    .where(and(eq(lunches.kind, "club"), ne(lunches.status, "cancelled")))
+    .orderBy(desc(lunches.date), desc(lunches.time))
+    .limit(30);
+  const ids = tables.map((t) => t.lunch.id);
+  const invitations = ids.length
+    ? await db()
+        .select({ invitation: lunchInvitations, profile: inviteeProfile })
+        .from(lunchInvitations)
+        .innerJoin(profiles, eq(profiles.userId, lunchInvitations.userId))
+        .where(inArray(lunchInvitations.lunchId, ids))
+        .orderBy(asc(profiles.name))
+    : [];
+
+  const approved = applications.filter((a) => a.application.status === "approved");
+  return {
+    pending: applications.filter((a) => a.application.status === "pending"),
+    rejected: applications.filter((a) => a.application.status === "rejected"),
+    members: approved.filter((a) => canInvite(a.profile)),
+    blocked: approved.filter((a) => !canInvite(a.profile)),
+    tables: tables.map((t) => ({ ...t, invitations: invitations.filter((i) => i.invitation.lunchId === t.lunch.id) })),
+  };
+}
+
+/** Má uživatel zájem o členství (tlačítko na stránce Členství)? */
+export async function hasMembershipInterest(userId: string) {
+  const [row] = await db().select().from(membershipInterest).where(eq(membershipInterest.userId, userId));
+  return Boolean(row);
 }
 
 // --- Admin ---
@@ -216,7 +241,17 @@ export async function adminOverview() {
     .limit(30);
   const recentFeedback = await db().select().from(feedback).orderBy(desc(feedback.createdAt)).limit(20);
 
+  const [club] = await db()
+    .select({
+      pending: sql<number>`count(*) FILTER (WHERE ${clubApplications.status} = 'pending')::int`,
+      members: sql<number>`count(*) FILTER (WHERE ${clubApplications.status} = 'approved')::int`,
+    })
+    .from(clubApplications);
+  const invitationStatuses = await db().select({ status: lunchInvitations.status }).from(lunchInvitations);
+  const [{ interest }] = await db().select({ interest: sql<number>`count(*)::int` }).from(membershipInterest);
+
   return {
+    club: { ...club, interest, invitationStatuses: invitationStatuses.map((i) => i.status) },
     survey,
     payAnswers,
     demands,
