@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { currentAccount, requireProfile } from "@/lib/access";
@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { SOURCE_COOKIE, isKind, sendToGitHub, type FeedbackReport, type Kind } from "@/lib/feedback";
 import { isParticipant } from "@/lib/queries";
 import { feedback, lunchDemands, lunchFeedback } from "@/lib/schema";
+import { takeFeedbackSlot } from "@/lib/feedback-limit";
 
 // Zpětná vazba z appky. Funguje i bez přihlášení; token na GitHub zůstává na serveru.
 
@@ -21,9 +22,11 @@ async function source() {
   return clip((await cookies()).get(SOURCE_COOKIE)?.value, 60);
 }
 
-/** Uloží hlášení do tabulky feedback a pošle ho do repa zpětné vazby. */
+/** Uloží hlášení do tabulky feedback a pošle ho do repa zpětné vazby. Nad limit jen vrátí hlášku. */
 async function record(kind: Kind, message: string, ctx: ClientContext, who = "") {
   const account = await currentAccount().catch(() => null);
+  const limited = await takeFeedbackSlot(db(), await headers(), account?.user.id);
+  if (limited) return limited;
   const profile = account?.profile;
   const report: FeedbackReport = {
     kind,
@@ -56,14 +59,15 @@ async function record(kind: Kind, message: string, ctx: ClientContext, who = "")
       lastError: report.lastError,
       githubIssueUrl,
     });
+  return null;
 }
 
 /** Tlačítko „Zpětná vazba“: typ, text, nepovinně kdo píše. */
 export async function sendFeedback(input: { kind: string; message: string; who: string; ctx: ClientContext }) {
   if (!isKind(input.kind) || input.kind === "answer") throw new Error("Neznámý typ zpětné vazby.");
   if (!input.message.trim()) throw new Error("Napište prosím pár slov.");
-  await record(input.kind, input.message, input.ctx, input.who);
-  return { ok: true };
+  const error = await record(input.kind, input.message, input.ctx, input.who);
+  return error ? { ok: false as const, error } : { ok: true as const };
 }
 
 /** Otázka po obědě: „Šli byste znovu?“ a „Zaplatili byste za takové obědy členství? Kolik?“ */

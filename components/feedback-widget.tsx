@@ -17,6 +17,7 @@ export function FeedbackWidget() {
   const [message, setMessage] = useState("");
   const [who, setWho] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [error, setError] = useState("");
 
   useEffect(installFeedbackContext, []);
 
@@ -24,10 +25,12 @@ export function FeedbackWidget() {
     e.preventDefault();
     setState("sending");
     try {
-      await sendFeedback({ kind, message, who, ctx: clientContext() });
+      const result = await sendFeedback({ kind, message, who, ctx: clientContext() });
+      if (!result.ok) throw new Error(result.error);
       setState("sent");
       setMessage("");
-    } catch {
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Odeslání se nepovedlo, zkuste to prosím znovu.");
       setState("error");
     }
   }
@@ -83,7 +86,7 @@ export function FeedbackWidget() {
               Kdo jste (nepovinné)
               <input value={who} onChange={(e) => setWho(e.target.value)} maxLength={120} placeholder="Jméno nebo e-mail" className="input" />
             </label>
-            {state === "error" && <p className="text-sm text-red-700">Odeslání se nepovedlo, zkuste to prosím znovu.</p>}
+            {state === "error" && <p className="text-sm text-red-700">{error}</p>}
             <p className="text-xs text-slate-500">Přiložíme adresu stránky, verzi appky, účet, prohlížeč a velikost okna.</p>
             <button className="btn-primary self-start" disabled={state === "sending" || !message.trim()}>
               {state === "sending" ? "Odesílám…" : "Odeslat"}
