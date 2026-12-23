@@ -1,3 +1,5 @@
+import { GITHUB_TIMEOUT_MS } from "./feedback-limit.ts";
+
 // Zpětná vazba: popisky, text issue a odeslání do soukromého repa zpětné vazby.
 // Bez importů přes @/, ať jde testovat přímo přes node --test.
 
@@ -67,6 +69,7 @@ export async function sendToGitHub(r: FeedbackReport, env: Record<string, string
   try {
     const res = await fetch(`https://api.github.com/repos/${repo}/issues`, {
       method: "POST",
+      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/vnd.github+json",
